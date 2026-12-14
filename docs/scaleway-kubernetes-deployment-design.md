@@ -7,11 +7,12 @@ machine, with the SQLite database persisted across restarts.
 
 ## Design
 
-- **Image**: multi-stage `Dockerfile` — `eclipse-temurin:17-jdk-jammy` runs
-  `./gradlew :telegram:installDist` (the existing Gradle `application`
-  plugin distribution, no new build plugins), then
-  `eclipse-temurin:17-jre-jammy` runs the installed scripts. Built and
-  pushed manually with `docker` + `scw` — no CI/CD.
+- **Image**: `./gradlew :telegram:installDist` (the existing Gradle
+  `application` plugin distribution, no new build plugins) builds the app on
+  the host; the `Dockerfile` copies `telegram/build/install/telegram` into
+  `eclipse-temurin:17-jre-jammy` and runs the installed scripts. Nothing is
+  compiled inside Docker. Built and pushed manually with `docker` + `scw` —
+  no CI/CD.
 - **Deployment**: `replicas: 1`, `strategy: Recreate`. The bot long-polls
   Telegram for updates; a second concurrent poller would race for the same
   updates, so it can never run with more than one replica or a rolling

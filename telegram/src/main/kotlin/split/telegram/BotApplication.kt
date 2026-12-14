@@ -7,6 +7,7 @@ import split.storage.ExposedPlatformDirectory
 import split.storage.ExposedSettlementRepository
 import split.storage.ExposedSplitFlowStateRepository
 import split.storage.connectDatabaseFromEnv
+import split.telegram.api.DEFAULT_TELEGRAM_API_BASE_URL
 import split.telegram.api.HttpTelegramApi
 import split.telegram.api.TelegramApi
 import split.telegram.commands.ADD_TO_GROUP_DEEP_LINK_PAYLOAD
@@ -66,6 +67,11 @@ class PollLoop(
     }
 }
 
+fun telegramApiBaseUrl(getenv: (String) -> String?): String {
+    val configured = getenv("TELEGRAM_API_BASE_URL")?.takeIf { it.isNotBlank() }?.trimEnd('/')
+    return configured ?: DEFAULT_TELEGRAM_API_BASE_URL
+}
+
 suspend fun main() {
     val botToken =
         System.getenv("TELEGRAM_BOT_TOKEN")
@@ -81,7 +87,7 @@ suspend fun main() {
     val settlementRepository = ExposedSettlementRepository(db)
     val platformDirectory = ExposedPlatformDirectory(db)
 
-    val telegramApi = HttpTelegramApi(botToken)
+    val telegramApi = HttpTelegramApi(botToken, telegramApiBaseUrl(System::getenv))
     val identityResolver = IdentityResolver(platformDirectory, memberRepository, groupRepository)
     val splitStateStore = SplitStateStore(ExposedSplitFlowStateRepository(db))
     val flowStarter = SplitFlowStarter(splitStateStore, memberRepository, platformDirectory, expenseRepository, telegramApi)

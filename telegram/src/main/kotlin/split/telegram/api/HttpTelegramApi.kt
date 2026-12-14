@@ -10,9 +10,11 @@ import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.json.Json
 
+const val DEFAULT_TELEGRAM_API_BASE_URL = "https://api.telegram.org"
+
 class HttpTelegramApi(
     private val botToken: String,
-    private val baseUrl: String = "https://api.telegram.org",
+    private val baseUrl: String = DEFAULT_TELEGRAM_API_BASE_URL,
     private val httpClient: HttpClient =
         HttpClient(CIO) {
             install(ContentNegotiation) {

@@ -1,0 +1,67 @@
+# Test overlay for the smoke suite (e2e/smoke). Each run applies it into its own namespace.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - fake-telegram.yaml
+images:
+  - name: rg.fr-par.scw.cloud/split/split-telegram-bot
+    newName: split-telegram-bot
+    newTag: e2e
+secretGenerator:
+  - name: split-telegram
+    namespace: split
+    literals:
+      - TELEGRAM_BOT_TOKEN=e2e-dummy-token
+    options:
+      disableNameSuffixHash: true
+patches:
+  - target:
+      kind: PersistentVolumeClaim
+      name: split-db
+    patch: |-
+      - op: replace
+        path: /spec/storageClassName
+        value: standard
+  # Starts at 0 replicas: the suite scales it up once fake-telegram is ready, since the bot exits if setMyCommands fails.
+  - target:
+      kind: Deployment
+      name: split-telegram-bot
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 0
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+      # Production's 250m CPU limit throttles JVM startup, which dominates the run's start and every bot restart.
+      - op: remove
+        path: /spec/template/spec/containers/0/resources/limits/cpu
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: TELEGRAM_API_BASE_URL
+          value: http://fake-telegram:8081
+      - op: test
+        path: /spec/template/spec/containers/0/env/2/name
+        value: TELEGRAM_BOT_USERNAME
+      - op: replace
+        path: /spec/template/spec/containers/0/env/2/value
+        value: SplitE2EBot
+      # The suite resets and counts the bot's tables through this sidecar (e2e/smoke BotDatabase), never in production.
+      - op: add
+        path: /spec/template/spec/containers/-
+        value:
+          name: sqlite
+          image: split-sqlite-sidecar:e2e
+          imagePullPolicy: Never
+          # The bot image runs as root, so the -wal/-shm files the sidecar may create stay writable for the bot.
+          securityContext:
+            runAsUser: 0
+          volumeMounts:
+            - name: db
+              mountPath: /data
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi

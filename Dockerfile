@@ -1,14 +1,6 @@
-# syntax=docker/dockerfile:1
-FROM eclipse-temurin:17-jdk-jammy AS build
-WORKDIR /workspace
-COPY gradlew ./
-COPY gradle ./gradle
-RUN --mount=type=cache,target=/root/.gradle ./gradlew --version
-COPY . .
-RUN --mount=type=cache,target=/root/.gradle ./gradlew :telegram:installDist --no-daemon
-
+# Copies the app `./gradlew :telegram:installDist` built on the host; nothing is compiled inside Docker.
 FROM eclipse-temurin:17-jre-jammy
 WORKDIR /app
-COPY --from=build /workspace/telegram/build/install/telegram ./
+COPY telegram/build/install/telegram ./
 
 ENTRYPOINT ["./bin/telegram"]

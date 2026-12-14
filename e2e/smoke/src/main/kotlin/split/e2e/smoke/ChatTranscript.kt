@@ -1,0 +1,99 @@
+package split.e2e.smoke
+
+// A copy of telegram's test ChatTranscript format over the fake's timeline, so transcripts read like SplitFlowSpec.
+
+private const val CONTINUATION_INDENT = "     "
+
+fun renderChat(events: List<ChatEvent>): String {
+    val latest = foldMessageStates(events)
+    return events
+        .mapNotNull { event ->
+            when (event) {
+                is BotSent -> latest[event.messageId]?.let { renderBotMessage(event.messageId, it) }
+                is UserSent -> renderUserSent(event)
+                is UserTapped -> "[${event.actor}] taps [${event.label}] on #${event.messageId}"
+                is BotAlerted -> renderAlert(event)
+                is BotEdited, is BotDeleted -> null
+            }
+        }.joinToString("\n")
+}
+
+internal class MessageState(
+    var text: String?,
+    var richMessage: RichMessage?,
+    var keyboard: List<List<Button>>?,
+    val isForceReply: Boolean,
+)
+
+internal fun foldMessageStates(events: List<ChatEvent>): Map<Long, MessageState> {
+    val states = sortedMapOf<Long, MessageState>()
+    events.forEach { event ->
+        when (event) {
+            is BotSent -> {
+                val state = MessageState(event.text, event.richMessage, event.keyboard, event.isForceReply)
+                states[event.messageId] = state
+            }
+            is BotEdited ->
+                states[event.messageId]?.apply {
+                    text = event.text
+                    richMessage = event.richMessage
+                    keyboard = event.keyboard
+                }
+            is BotDeleted -> states.remove(event.messageId)
+            is UserSent, is UserTapped, is BotAlerted -> {}
+        }
+    }
+    return states
+}
+
+private fun renderUserSent(event: UserSent): String {
+    val prefix = event.replyToMessageId?.let { "↳#$it " } ?: ""
+    return "[${event.actor}] $prefix${event.text}"
+}
+
+private fun renderAlert(event: BotAlerted): String =
+    if (event.actor == null) "(alert: \"${event.text}\")" else "(alert to ${event.actor}: \"${event.text}\")"
+
+private fun renderBotMessage(
+    messageId: Long,
+    state: MessageState,
+): String {
+    val header = if (state.isForceReply) "#$messageId bot (force reply):" else "#$messageId bot:"
+    val bodyLines = state.richMessage?.let { renderRichMessage(it) } ?: state.text?.lines() ?: emptyList()
+    val lines =
+        when {
+            state.richMessage != null -> listOf(header) + bodyLines.map(::indented)
+            bodyLines.isEmpty() -> listOf(header)
+            else -> listOf("$header ${bodyLines.first()}") + bodyLines.drop(1).map(::indented)
+        }
+    val keyboardLines =
+        state.keyboard?.map { row -> CONTINUATION_INDENT + row.joinToString(" ") { "[${it.text}]" } } ?: emptyList()
+    return (lines + keyboardLines).joinToString("\n")
+}
+
+private fun indented(line: String): String = if (line.isBlank()) "" else CONTINUATION_INDENT + line
+
+private fun renderRichMessage(richMessage: RichMessage): List<String> =
+    richMessage.blocks.flatMap { block ->
+        when (block) {
+            is RichParagraph -> block.text.lines()
+            is RichTable -> renderTable(block)
+        }
+    }
+
+private fun renderTable(table: RichTable): List<String> {
+    val rows = table.cells.map { row -> row.map { it.text.lines() } }
+    val columnCount = rows.maxOfOrNull { it.size } ?: 0
+    val widths =
+        (0 until columnCount).map { column ->
+            rows.maxOf { row -> row.getOrNull(column)?.maxOf { it.length } ?: 0 }
+        }
+    return rows.flatMap { row ->
+        val height = row.maxOfOrNull { it.size } ?: 0
+        (0 until height).map { line ->
+            (0 until columnCount).joinToString(" | ", prefix = "| ", postfix = " |") { column ->
+                (row.getOrNull(column)?.getOrNull(line) ?: "").padEnd(widths[column])
+            }
+        }
+    }
+}

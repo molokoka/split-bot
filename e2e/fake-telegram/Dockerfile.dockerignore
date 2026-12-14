@@ -1,0 +1,3 @@
+# The image only copies the installed app, so nothing else goes into the build context.
+*
+!e2e/fake-telegram/build/install/fake-telegram

@@ -1,12 +1,4 @@
-.git
-.gradle
-.idea
-.kotlin
-build
-*/build
-k8s
-docs
-.env
-local.properties
-split-manual-test.db*
-bot-run.log
+# Fallback for builders without BuildKit, which ignore the per-Dockerfile files: allow only what the images copy.
+*
+!telegram/build/install/telegram
+!e2e/fake-telegram/build/install/fake-telegram

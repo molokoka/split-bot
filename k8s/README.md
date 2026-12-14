@@ -35,18 +35,22 @@ docker login rg.fr-par.scw.cloud/split -u nologin --password-stdin <<< "$SCW_SEC
 
 ## 3. Build and push the image
 
+The image only copies the app Gradle installs, so always run `installDist` first,
+or you ship whatever build is already in `telegram/build/install`:
+
 ```bash
+./gradlew :telegram:installDist
 docker build -t rg.fr-par.scw.cloud/split/split-telegram-bot:latest .
 docker push rg.fr-par.scw.cloud/split/split-telegram-bot:latest
 ```
 
 If your registry namespace or region differs from `split` / `fr-par`, adjust
-the tag here and the `image:` field in `deployment.yaml` to match.
+the tag here and the `image:` field in `k8s/base/deployment.yaml` to match.
 
 ## 4. Create the namespace and secret
 
 ```bash
-kubectl apply -f k8s/namespace.yaml
+kubectl apply -f k8s/base/namespace.yaml
 
 kubectl create secret generic split-telegram \
   --namespace split \
@@ -56,8 +60,8 @@ kubectl create secret generic split-telegram \
 ## 5. Apply the storage and deployment
 
 ```bash
-kubectl apply -f k8s/pvc.yaml
-kubectl apply -f k8s/deployment.yaml
+kubectl apply -f k8s/base/pvc.yaml
+kubectl apply -f k8s/base/deployment.yaml
 ```
 
 Check it came up:
@@ -72,13 +76,14 @@ You should see `Bot started, polling for updates...` in the logs.
 ## Redeploying after a code change
 
 ```bash
+./gradlew :telegram:installDist
 docker build -t rg.fr-par.scw.cloud/split/split-telegram-bot:<new-tag> .
 docker push rg.fr-par.scw.cloud/split/split-telegram-bot:<new-tag>
 kubectl -n split set image deployment/split-telegram-bot \
   split-telegram-bot=rg.fr-par.scw.cloud/split/split-telegram-bot:<new-tag>
 ```
 
-The `Recreate` strategy in `deployment.yaml` is required, not incidental:
+The `Recreate` strategy in `k8s/base/deployment.yaml` is required, not incidental:
 the bot long-polls Telegram for updates, and two replicas polling at once
 would race for the same updates. Never scale this deployment beyond 1
 replica or switch it to `RollingUpdate`.
