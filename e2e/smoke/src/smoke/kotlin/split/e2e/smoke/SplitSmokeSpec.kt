@@ -99,11 +99,14 @@ class SplitSmokeSpec :
                 }
 
             chat.sayAll(splits)
-            val prompts = chat.promptsAnswering("/split", "Equal")
-            for ((author, prompt) in prompts) {
-                chat.tap(author, "Equal", onMessage = prompt)
-            }
-            prompts.map { (_, prompt) -> chat.payerOn(prompt) } shouldBe prompts.map { (author, _) -> author }
+            val prompts = chat.messagesShowing("Equal")
+            // Only a split's author may choose its mode, so alice's taps settle exactly her drafts.
+            prompts.forEach { chat.tap("alice", "Equal", onMessage = it) }
+            chat.messagesShowing("Equal").forEach { chat.tap("bobby", "Equal", onMessage = it) }
+
+            chat.messagesShowing("Equal") shouldBe emptyList()
+            val payers = prompts.map { chat.payerOn(it) }
+            payers.groupingBy { it }.eachCount() shouldBe mapOf("alice" to SPLITS_EACH, "bobby" to SPLITS_EACH)
             chat.say("alice", "/balance")
 
             db.count("expense") shouldBe splits.size.toLong()

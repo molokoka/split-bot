@@ -1,7 +1,4 @@
-// Root project — no build logic of its own beyond this; see core/build.gradle.kts.
-
-// :e2e:smoke:test is the cluster suite and is left out of a plain `test`; its unit tests are not.
-// A Test task, not a plain one, so `test --tests ...` keeps working across projects.
+// A Test task, so `test --tests ...` still works, that runs the smoke module's unit tests but not its cluster suite.
 tasks.register<Test>("test") {
     testClassesDirs = files()
     classpath = files()

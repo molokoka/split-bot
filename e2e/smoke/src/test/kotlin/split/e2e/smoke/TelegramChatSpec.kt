@@ -131,21 +131,19 @@ class TelegramChatSpec :
             control.awaited shouldBe listOf(101L)
         }
 
-        "prompts answering a command pair with the commands' authors in order" {
+        "messages showing a label are listed in message order" {
             val control =
                 FakeControl(
                     timeline =
                         listOf(
-                            UserSent("alice", 1, "/split 10 item1 @bobby"),
-                            UserSent("bobby", 2, "/split 10 item1 @alice"),
-                            BotSent(3, text = "How should this be split?", keyboard = keyboard("Equal" to "eq")),
-                            UserSent("alice", 4, "/balance"),
                             BotSent(5, text = "How should this be split?", keyboard = keyboard("Equal" to "eq")),
-                            BotSent(6, text = "Balances: none"),
+                            BotSent(3, text = "How should this be split?", keyboard = keyboard("Equal" to "eq")),
+                            BotSent(4, text = "Balances: none"),
+                            BotEdited(3, text = "Expense added"),
                         ),
                 )
 
-            chatOver(control).promptsAnswering("/split", "Equal") shouldBe listOf("alice" to 3L, "bobby" to 5L)
+            chatOver(control).messagesShowing("Equal") shouldBe listOf(5L)
         }
 
         "the payer on a message is the one its expense names" {
@@ -161,23 +159,6 @@ class TelegramChatSpec :
 
             error.message shouldContain "Message #3 names no payer"
             error.message shouldContain "#3 bot: How should this be split?"
-        }
-
-        "prompts that don't match their commands one to one fail, printing the chat" {
-            val control =
-                FakeControl(
-                    timeline =
-                        listOf(
-                            UserSent("alice", 1, "/split 10 item1 @bobby"),
-                            UserSent("bobby", 2, "/split 10 item1 @alice"),
-                            BotSent(3, text = "How should this be split?", keyboard = keyboard("Equal" to "eq")),
-                        ),
-                )
-
-            val error = shouldThrow<AssertionError> { chatOver(control).promptsAnswering("/split", "Equal") }
-
-            error.message shouldContain "2 \"/split\" messages but 1 showing [Equal]"
-            error.message shouldContain "[bobby] /split 10 item1 @alice"
         }
 
         "the last bot message is the newest message the bot shows" {

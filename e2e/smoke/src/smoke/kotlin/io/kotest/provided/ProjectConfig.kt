@@ -9,9 +9,9 @@ class ProjectConfig : AbstractProjectConfig() {
 
     override suspend fun beforeProject() {
         SmokeRun.cluster.setUp()
-        namespaceStarted = true
         try {
             SmokeRun.namespace.start()
+            namespaceStarted = true
         } catch (
             @Suppress("TooGenericExceptionCaught") e: Exception,
         ) {

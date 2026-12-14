@@ -23,9 +23,7 @@ class ProcessCommandRunner(
         val stdout = CompletableFuture.supplyAsync { process.inputStream.bufferedReader().readText() }
         if (!process.waitFor(timeout.inWholeMilliseconds, TimeUnit.MILLISECONDS)) {
             process.destroyForcibly()
-            // A child that outlives the kill keeps the pipes open, so take only what was already read.
-            val partial = stderr.getNow("")
-            return CommandResult(TIMED_OUT, stdout.getNow(""), "$partial\n${command.first()} timed out after $timeout")
+            return CommandResult(TIMED_OUT, "", "${command.first()} timed out after $timeout")
         }
         return CommandResult(process.exitValue(), stdout.get(), stderr.get())
     }

@@ -78,24 +78,8 @@ class TelegramChat(
         post(PostMessage(chat, personaOf(actor).user, text, replyToMessageId = promptId))
     }
 
-    // The bot handles updates one at a time, so the Nth prompt answers the Nth command.
-    suspend fun promptsAnswering(
-        command: String,
-        label: String,
-    ): List<Pair<String, Long>> {
-        val events = control.chat(chatId)
-        val authors =
-            events
-                .filterIsInstance<UserSent>()
-                .filter { it.text.startsWith(command) }
-                .sortedBy { it.messageId }
-                .map { it.actor }
-        val prompts = visibleButtons(events, label).map { it.first }.sorted()
-        if (authors.size != prompts.size) {
-            fail("${authors.size} \"$command\" messages but ${prompts.size} showing [$label].", events)
-        }
-        return authors.zip(prompts)
-    }
+    suspend fun messagesShowing(label: String): List<Long> =
+        visibleButtons(control.chat(chatId), label).map { it.first }.distinct().sorted()
 
     suspend fun payerOn(messageId: Long): String {
         val events = control.chat(chatId)
