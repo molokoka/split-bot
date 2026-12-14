@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant SplitSmokeSpec
+    participant TelegramChat
+    participant RunNamespace
+    participant FakeTelegram
+    participant Bot
+    participant PVC
+    SplitSmokeSpec->>TelegramChat: alice splits 90 dinner Equal
+    Bot->>PVC: store expense
+    SplitSmokeSpec->>RunNamespace: restartBot, in the shared run namespace
+    RunNamespace->>Bot: kubectl rollout restart and rollout status
+    Bot->>PVC: open existing database
+    Bot->>FakeTelegram: getUpdates with no offset
+    FakeTelegram-->>Bot: only updates above highest offset seen
+    RunNamespace->>FakeTelegram: GET /control/health until the new pod has polled
+    SplitSmokeSpec->>TelegramChat: alice sends /balance, then await
+    Bot->>PVC: read expenses
+    Bot->>FakeTelegram: sendMessage balance
+    SplitSmokeSpec->>TelegramChat: chat shows the expense in the balance
+    Note over RunNamespace,Bot: later tests reset the DB and find the new pod already polling

@@ -1,0 +1,28 @@
+sequenceDiagram
+    participant SplitSmokeSpec
+    participant TelegramChat
+    participant ControlClient
+    participant FakeTelegram
+    participant Bot
+    SplitSmokeSpec->>TelegramChat: given cast alice, bobby
+    TelegramChat->>ControlClient: bobby DMs /start
+    ControlClient->>FakeTelegram: POST /control/updates
+    FakeTelegram-->>ControlClient: update N
+    Bot->>FakeTelegram: getUpdates offset N
+    FakeTelegram-->>Bot: update N
+    Bot->>FakeTelegram: sendMessage to bobby DM
+    Bot->>FakeTelegram: getUpdates offset N+1
+    ControlClient->>FakeTelegram: GET /control/await updateId N
+    alt bot asked for offset above N
+        FakeTelegram-->>ControlClient: 200 handled
+    else timeout
+        FakeTelegram-->>ControlClient: 408
+        ControlClient-->>SplitSmokeSpec: fail with chat
+    end
+    SplitSmokeSpec->>TelegramChat: alice taps Exact
+    TelegramChat->>ControlClient: GET /control/chats/chatId
+    TelegramChat->>TelegramChat: find button by label, else fail with chat
+    TelegramChat->>ControlClient: callback_query on that message, then await
+    SplitSmokeSpec->>TelegramChat: chat rendered
+    TelegramChat->>ControlClient: GET /control/chats/chatId
+    SplitSmokeSpec->>ControlClient: GET /control/unhandled is empty

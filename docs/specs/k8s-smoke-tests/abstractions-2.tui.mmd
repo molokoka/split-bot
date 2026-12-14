@@ -1,0 +1,10 @@
+graph LR
+    SP[SplitSmokeSpec, @CaptureK8sLogs] -->|extension| EX[K8sIntegrationTestExtension]
+    EX -->|reset, unhandled, logs| RN[RunNamespace]
+    SP -->|lazy| TC[TelegramChat]
+    SP -->|lazy, counts only| DB[BotDatabase]
+    RN -->|creates| TC
+    RN -->|creates| DB
+    TC -->|renders with| CT[ChatTranscript]
+    TC -->|calls| CC[ControlClient]
+    DB -->|kubectl exec -c sqlite| KC[Kubectl]

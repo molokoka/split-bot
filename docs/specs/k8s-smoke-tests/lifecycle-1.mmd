@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> Starting: beforeProject / apply overlay, rollout status, port-forward
+    Starting --> Ready: health ok [bot polled]
+    Starting --> Failed: kubectl error or timeout
+    Ready --> Ready: restartBot / rollout restart, health ok [new pod polled]
+    Ready --> Resetting: before each test
+    Resetting --> Ready: fake reset 200 and DB cleared
+    Resetting --> Ready: reset failed or timed out / that test fails
+    Ready --> Deleting: afterProject
+    Failed --> Deleting: print bot and fake logs
+    Deleting --> [*]: stop port-forward, delete namespace

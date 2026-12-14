@@ -1,0 +1,75 @@
+classDiagram
+    namespace root {
+        class FakeTelegramServer {
+            main()
+            fakeTelegram(telegram)
+        }
+    }
+    namespace botapi {
+        class BotApiRoutes {
+            one function per method: getUpdates, sendMessage, sendRichMessage,
+            editMessageText, deleteMessage, answerCallbackQuery,
+            getChatAdministrators, setMyCommands
+            anything else: 404, recorded as unhandled
+        }
+        class BotCall {
+            chatId, messageId, text, richMessage, markup
+        }
+        class TelegramWire {
+            updateJson, messageJson, administratorJson
+            ok, error envelopes
+        }
+    }
+    namespace control {
+        class ControlRoutes {
+            POST updates, GET chats, await, unhandled, health
+            POST reset: 200, or 409 while an update is unconfirmed
+        }
+    }
+    namespace core {
+        class BotSide {
+            <<interface>>
+            poll, send, sendRich, edit, delete
+            answerCallback, administrators, recordUnhandled
+        }
+        class ControlSide {
+            <<interface>>
+            userSends, userTaps, timeline
+            awaitConfirmed, health, resetHealth, unhandled
+            reset(): clears ChatLog, taps, unhandled calls
+        }
+        class FakeTelegram {
+            owns ChatLog, UpdateQueue, taps, unhandled calls
+        }
+        class UpdateQueue {
+            enqueue(build): Long
+            poll(offset, timeout): List~Update~
+            awaitConfirmed(updateId, timeout): AwaitOutcome
+            allConfirmed(): Boolean
+            reset keeps its ids, H and confirmed set
+        }
+        class ChatLog {
+            message ids, timelines, first user
+            returns MessageSnapshot copies
+            clear()
+        }
+    }
+    class main {
+        <<changed>>
+        reads TELEGRAM_API_BASE_URL
+    }
+    class HttpTelegramApi {
+        <<existing>>
+        baseUrl
+    }
+    FakeTelegramServer --> BotApiRoutes
+    FakeTelegramServer --> ControlRoutes
+    BotApiRoutes --> BotCall : parses
+    BotApiRoutes --> TelegramWire : encodes
+    BotApiRoutes --> BotSide
+    ControlRoutes --> ControlSide
+    FakeTelegram ..|> BotSide
+    FakeTelegram ..|> ControlSide
+    FakeTelegram --> UpdateQueue
+    FakeTelegram --> ChatLog
+    main --> HttpTelegramApi : baseUrl from env

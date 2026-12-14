@@ -1,0 +1,33 @@
+sequenceDiagram
+    participant SplitSmokeSpec
+    participant K8sIntegrationTestExtension
+    participant RunNamespace
+    participant FakeTelegram
+    participant SqliteSidecar as sqlite sidecar
+    participant Bot
+    SplitSmokeSpec->>K8sIntegrationTestExtension: intercept test
+    K8sIntegrationTestExtension->>K8sIntegrationTestExtension: note the start time
+    K8sIntegrationTestExtension->>RunNamespace: port-forward alive?
+    alt port-forward exited
+        K8sIntegrationTestExtension-->>SplitSmokeSpec: fail this test, kubectl port-forward to fake-telegram exited
+    end
+    loop until 200, at most 15 s
+        K8sIntegrationTestExtension->>FakeTelegram: POST /control/reset
+        alt some update unconfirmed
+            FakeTelegram-->>K8sIntegrationTestExtension: 409, nothing cleared
+        else all confirmed
+            FakeTelegram->>FakeTelegram: clear chats, message counters, taps, unhandled calls, keep update ids
+            FakeTelegram-->>K8sIntegrationTestExtension: 200
+        end
+    end
+    K8sIntegrationTestExtension->>SqliteSidecar: kubectl exec -c sqlite, one transaction deleting every table but flyway's
+    alt reset fails or times out
+        K8sIntegrationTestExtension-->>SplitSmokeSpec: fail this test only
+    end
+    SplitSmokeSpec->>SplitSmokeSpec: run the scenario, see flow-3
+    opt test passed
+        K8sIntegrationTestExtension->>FakeTelegram: GET /control/unhandled, fail the test unless empty
+    end
+    opt failed and the spec has @CaptureK8sLogs
+        K8sIntegrationTestExtension->>RunNamespace: kubectl logs --since-time the start, bot and fake
+    end

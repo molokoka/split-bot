@@ -1,0 +1,7 @@
+stateDiagram-v2
+    [*] --> Queued: POST /control/updates / assign update_id
+    Queued --> Delivered: getUpdates [offset absent or at most id]
+    Queued --> Confirmed: getUpdates [offset above id]
+    Delivered --> Delivered: getUpdates [offset absent or at most id] / deliver again
+    Delivered --> Confirmed: getUpdates [offset above id]
+    Confirmed --> [*]: await returns 200

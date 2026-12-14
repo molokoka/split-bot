@@ -1,0 +1,7 @@
+graph LR
+    S((start)) -->|POST /control/updates| Q[Queued]
+    Q -->|getUpdates, offset <= id| DL[Delivered]
+    DL -->|getUpdates, offset <= id| DL
+    DL -->|getUpdates, offset > id| C[Confirmed]
+    Q -->|getUpdates, offset > id| C
+    C -->|await 200| E((end))
