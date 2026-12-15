@@ -56,6 +56,8 @@ class RunNamespace(
 
     fun telegramChat(chatId: Long): TelegramChat = TelegramChat(control, chatId)
 
+    fun telegramDm(persona: Persona): TelegramChat = TelegramChat.dm(control, persona)
+
     fun botDatabase(): BotDatabase = BotDatabase(kubectl, name)
 
     fun printLogs(since: Instant? = null) {

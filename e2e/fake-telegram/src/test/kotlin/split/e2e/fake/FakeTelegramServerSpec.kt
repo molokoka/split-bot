@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.property.Arb
 import io.kotest.property.arbitrary.boolean
+import io.kotest.property.arbitrary.element
 import io.kotest.property.arbitrary.list
 import io.kotest.property.checkAll
 import io.ktor.client.request.get
@@ -27,10 +28,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import split.e2e.fake.control.PostCallbackQuery
 import split.e2e.fake.control.PostMessage
+import split.e2e.fake.control.PostMyChatMember
 import split.e2e.fake.control.PostUpdate
 import split.e2e.fake.core.BotAlerted
 import split.e2e.fake.core.BotDeleted
 import split.e2e.fake.core.BotEdited
+import split.e2e.fake.core.BotMembershipChanged
 import split.e2e.fake.core.BotSent
 import split.e2e.fake.core.Button
 import split.e2e.fake.core.ChatEvent
@@ -353,6 +356,36 @@ class FakeTelegramServerSpec :
                 client.post("/control/reset").status shouldBe HttpStatusCode.Conflict
 
                 timeline() shouldHaveSize 1
+            }
+        }
+
+        "a posted membership change reaches getUpdates as my_chat_member" {
+            fakeTest {
+                val posted = postUpdate(PostMyChatMember(group, alice, oldStatus = "left", newStatus = "member"))
+
+                posted.messageId shouldBe null
+                val update = getUpdates("timeout=0").single()
+                update["update_id"]!!.jsonPrimitive.long shouldBe posted.updateId
+                val change = update["my_chat_member"]!!.jsonObject
+                change["chat"]!!.jsonObject["id"]!!.jsonPrimitive.long shouldBe GROUP
+                change["from"]!!.jsonObject["username"]!!.jsonPrimitive.content shouldBe "alice"
+                change["old_chat_member"]!!.jsonObject["status"]!!.jsonPrimitive.content shouldBe "left"
+                change["new_chat_member"]!!.jsonObject["status"]!!.jsonPrimitive.content shouldBe "member"
+                timeline() shouldBe listOf(BotMembershipChanged("alice", "left", "member"))
+            }
+        }
+
+        "the fake passes any membership status pair through" {
+            val statuses = Arb.element("creator", "administrator", "member", "restricted", "left", "kicked", "odd")
+            checkAll(statuses, statuses) { old, new ->
+                fakeTest {
+                    postUpdate(PostMyChatMember(group, bobby, oldStatus = old, newStatus = new))
+
+                    val change = getUpdates("timeout=0").single()["my_chat_member"]!!.jsonObject
+                    change["old_chat_member"]!!.jsonObject["status"]!!.jsonPrimitive.content shouldBe old
+                    change["new_chat_member"]!!.jsonObject["status"]!!.jsonPrimitive.content shouldBe new
+                    timeline() shouldBe listOf(BotMembershipChanged("bobby", old, new))
+                }
             }
         }
 

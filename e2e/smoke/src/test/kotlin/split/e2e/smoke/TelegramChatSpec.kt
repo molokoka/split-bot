@@ -23,8 +23,108 @@ private fun chatOver(control: FakeControl): TelegramChat {
     return chat
 }
 
+private const val NO_EXPENSES = "No expenses yet — use /split to log one."
+
+private fun expensesTable(vararg rows: Pair<String, String>): RichMessage =
+    RichMessage(
+        listOf(
+            RichTable(
+                listOf(listOf(RichTableCell("Expense"), RichTableCell("Split"))) +
+                    rows.map { (description, id) ->
+                        listOf(
+                            RichTableCell("$description\n30.00 USD · paid by @alice\n$id · 2026-12-15"),
+                            RichTableCell("equally:\n@alice 15.00 USD\n@bobby 15.00 USD"),
+                        )
+                    },
+                caption = "Last 10 expenses:",
+            ),
+        ),
+    )
+
 class TelegramChatSpec :
     StringSpec({
+        "botAddedBy posts a my_chat_member update from the actor" {
+            val control = FakeControl()
+
+            chatOver(control).botAddedBy("alice")
+
+            control.posted shouldBe
+                listOf(PostMyChatMember(group, ALICE.user, oldStatus = "left", newStatus = "member"))
+            control.awaited shouldBe listOf(100L)
+        }
+
+        "a DM chat posts to the persona's private chat" {
+            val control = FakeControl(timeline = listOf(UserSent("alice", 1, "hi")))
+            val dm = TelegramChat.dm(control.client, ALICE)
+
+            dm.say("alice", "hi")
+            dm.rendered() shouldBe "[alice] hi"
+
+            control.posted shouldBe listOf(PostMessage(TgChat(1, "private"), ALICE.user, "hi"))
+            control.paths.last() shouldBe "GET /control/chats/1"
+        }
+
+        "a group chat stays the default" {
+            val control = FakeControl()
+
+            TelegramChat(control.client, GROUP).apply { cast(ALICE) }.say("alice", "/help")
+
+            control.posted shouldBe listOf(PostMessage(group, ALICE.user, "/help"))
+        }
+
+        "an expense id is read from the newest expenses table" {
+            val control =
+                FakeControl(
+                    timeline =
+                        listOf(
+                            BotSent(2, richMessage = expensesTable("taxi" to "00000000")),
+                            BotSent(4, richMessage = expensesTable("taxi" to "3f2a9c1b", "lunch" to "a1b2c3d4")),
+                            BotSent(5, text = "Expense deleted"),
+                        ),
+                )
+
+            val chat = chatOver(control)
+
+            chat.expenseIdOf("taxi") shouldBe "3f2a9c1b"
+            chat.expenseIdOf("lunch") shouldBe "a1b2c3d4"
+        }
+
+        "a missing or repeated expense fails with the chat printed" {
+            val tables =
+                FakeControl(
+                    timeline =
+                        listOf(
+                            BotSent(2, richMessage = expensesTable("lunch" to "a1b2c3d4")),
+                            BotSent(4, richMessage = expensesTable("taxi" to "3f2a9c1b", "taxi" to "0badc0de")),
+                        ),
+                )
+            val noTable = FakeControl(timeline = listOf(BotSent(2, text = "No expenses yet")))
+            val emptiedSince =
+                FakeControl(
+                    timeline =
+                        listOf(
+                            BotSent(2, richMessage = expensesTable("taxi" to "3f2a9c1b")),
+                            BotSent(4, text = "Expense deleted"),
+                            BotSent(6, richMessage = RichMessage(listOf(RichParagraph(NO_EXPENSES)))),
+                        ),
+                )
+
+            val repeated = shouldThrow<AssertionError> { chatOver(tables).expenseIdOf("taxi") }
+            val missing = shouldThrow<AssertionError> { chatOver(tables).expenseIdOf("lunch") }
+            val partial = shouldThrow<AssertionError> { chatOver(tables).expenseIdOf("tax") }
+            val none = shouldThrow<AssertionError> { chatOver(noTable).expenseIdOf("taxi") }
+            val deleted = shouldThrow<AssertionError> { chatOver(emptiedSince).expenseIdOf("taxi") }
+
+            repeated.message shouldContain "2 expenses \"taxi\" in the newest /expenses"
+            repeated.message shouldContain "#4 bot:"
+            missing.message shouldContain "No expense \"lunch\" in the newest /expenses"
+            partial.message shouldContain "No expense \"tax\" in the newest /expenses"
+            none.message shouldContain "No expense \"taxi\" in the newest /expenses"
+            none.message shouldContain "#2 bot: No expenses yet"
+            deleted.message shouldContain "No expense \"taxi\" in the newest /expenses"
+            deleted.message shouldContain "#6 bot:"
+        }
+
         "a tap on a unique label sends a callback for that message and awaits it" {
             val control =
                 FakeControl(

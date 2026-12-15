@@ -1,9 +1,0 @@
-graph LR
-    S((start)) -->|apply| ST[Starting]
-    ST -->|health ok| R[Ready, restartBot loops]
-    R -->|before each test| RS[Resetting]
-    RS -->|reset ok, or failed: that test fails| R
-    R -->|afterProject| D[Deleting]
-    ST -->|error or timeout| F[Failed]
-    F -->|logs| D
-    D -->|delete ns| E((end))

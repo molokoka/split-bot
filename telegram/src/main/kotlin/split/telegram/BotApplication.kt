@@ -100,7 +100,15 @@ suspend fun main() {
             telegramApi,
         )
     val splitFlowReplyHandler = SplitFlowReplyHandler(splitStateStore, memberRepository, platformDirectory, telegramApi)
-    val splitDraftReplyHandler = SplitDraftReplyHandler(splitStateStore, memberRepository, platformDirectory, telegramApi, flowStarter)
+    val splitDraftReplyHandler =
+        SplitDraftReplyHandler(
+            splitStateStore,
+            memberRepository,
+            platformDirectory,
+            telegramApi,
+            flowStarter,
+            identityResolver,
+        )
     val startCommand = StartCommand(groupRepository, memberRepository, platformDirectory, telegramApi)
     val helpCommand = HelpCommand(telegramApi)
     val dmStartCommand = DmStartCommand(botUsername, telegramApi)

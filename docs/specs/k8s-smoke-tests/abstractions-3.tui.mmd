@@ -1,7 +1,0 @@
-graph TD
-    FS[FakeTelegramServer] -->|mounts| BR[botapi: BotApiRoutes + BotCall + TelegramWire]
-    FS -->|mounts| CR[control: ControlRoutes]
-    BR -->|BotSide| FT[core: FakeTelegram]
-    CR -->|ControlSide, incl. reset| FT
-    FT -->|owns| ST[UpdateQueue keeps ids on reset + ChatLog cleared on reset]
-    M[main] -->|baseUrl from env| H[HttpTelegramApi]

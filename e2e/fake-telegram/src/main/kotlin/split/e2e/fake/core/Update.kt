@@ -20,3 +20,12 @@ data class CallbackUpdate(
     val message: MessageSnapshot?,
     val data: String,
 ) : Update
+
+data class MyChatMemberUpdate(
+    override val id: Long,
+    override val date: Long,
+    val chat: TgChat,
+    val from: TgUser,
+    val oldStatus: String,
+    val newStatus: String,
+) : Update

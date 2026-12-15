@@ -12,13 +12,31 @@ val ALICE = Persona(1, "alice", "Alice")
 val BOBBY = Persona(2, "bobby", "Bob")
 
 private val PAYER = Regex("""@(\w+) paid """)
+private const val EXPENSE_HEADER = "Expense"
+private const val NO_EXPENSES = "No expenses yet"
+private val EXPENSE_ID_LINE = Regex("""^([0-9a-f]{8}) · """)
+
+private fun expenseTableOf(state: MessageState): RichTable? =
+    state.richMessage
+        ?.blocks
+        ?.filterIsInstance<RichTable>()
+        ?.firstOrNull { table -> isExpenseHeader(table.cells.firstOrNull()) }
+
+private fun isExpenseHeader(row: List<RichTableCell>?): Boolean = row?.firstOrNull()?.text == EXPENSE_HEADER
+
+private fun isEmptyExpenseList(state: MessageState): Boolean =
+    state.richMessage
+        ?.blocks
+        .orEmpty()
+        .any { it is RichParagraph && it.text.startsWith(NO_EXPENSES) }
 
 @Suppress("TooManyFunctions")
 class TelegramChat(
     private val control: ControlClient,
     private val chatId: Long,
+    chatType: String = "group",
 ) {
-    private val chat = TgChat(chatId, "group")
+    private val chat = TgChat(chatId, chatType)
     private val personas = mutableMapOf<String, Persona>()
 
     fun cast(vararg personas: Persona) {
@@ -38,6 +56,10 @@ class TelegramChat(
         text: String,
     ) {
         post(message(actor, text))
+    }
+
+    suspend fun botAddedBy(actor: String) {
+        post(PostMyChatMember(chat, personaOf(actor).user, oldStatus = "left", newStatus = "member"))
     }
 
     suspend fun sayAll(messages: List<Pair<String, String>>) {
@@ -93,7 +115,27 @@ class TelegramChat(
         return newest.text ?: fail("The bot's newest message has no text.", events)
     }
 
-    suspend fun rendered(): String = renderChat(control.chat(chatId))
+    suspend fun expenseIdOf(description: String): String {
+        val events = control.chat(chatId)
+        val newestList =
+            foldMessageStates(events).values.lastOrNull { expenseTableOf(it) != null || isEmptyExpenseList(it) }
+        val table = newestList?.let { expenseTableOf(it) }
+        val ids =
+            table
+                ?.cells
+                ?.drop(1)
+                ?.map { row -> row.first().text.lines() }
+                ?.filter { it.first() == description }
+                ?.mapNotNull { lines -> lines.firstNotNullOfOrNull { EXPENSE_ID_LINE.find(it)?.groupValues?.get(1) } }
+                .orEmpty()
+        return when (ids.size) {
+            1 -> ids.single()
+            0 -> fail("No expense \"$description\" in the newest /expenses.", events)
+            else -> fail("${ids.size} expenses \"$description\" in the newest /expenses.", events)
+        }
+    }
+
+    suspend fun rendered(): String = maskVolatile(renderChat(control.chat(chatId)))
 
     private suspend fun post(update: PostUpdate) {
         await(control.postUpdate(update).updateId)
@@ -131,4 +173,11 @@ class TelegramChat(
         message: String,
         events: List<ChatEvent>,
     ): Nothing = throw AssertionError("$message Chat:\n${renderChat(events)}")
+
+    companion object {
+        fun dm(
+            control: ControlClient,
+            persona: Persona,
+        ): TelegramChat = TelegramChat(control, persona.id, "private").apply { cast(persona) }
+    }
 }

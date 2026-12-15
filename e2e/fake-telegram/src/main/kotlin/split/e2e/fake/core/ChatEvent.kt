@@ -26,6 +26,14 @@ data class UserTapped(
 ) : ChatEvent
 
 @Serializable
+@SerialName("bot_membership_changed")
+data class BotMembershipChanged(
+    val actor: String,
+    val oldStatus: String,
+    val newStatus: String,
+) : ChatEvent
+
+@Serializable
 @SerialName("bot_sent")
 data class BotSent(
     val messageId: Long,

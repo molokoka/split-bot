@@ -11,6 +11,7 @@ private class Chat(
     var firstUser: TgUser? = null
 }
 
+@Suppress("TooManyFunctions")
 class ChatLog {
     private val lock = Any()
     private val chats = mutableMapOf<Long, Chat>()
@@ -30,6 +31,15 @@ class ChatLog {
             state.events += UserSent(actorOf(from), messageId, text, replyToMessageId)
             message
         }
+
+    fun botMembershipChanged(
+        chat: TgChat,
+        from: TgUser,
+        oldStatus: String,
+        newStatus: String,
+    ) = synchronized(lock) {
+        chats.getOrPut(chat.id) { Chat(chat) }.events += BotMembershipChanged(actorOf(from), oldStatus, newStatus)
+    }
 
     fun userTapped(
         chat: TgChat,

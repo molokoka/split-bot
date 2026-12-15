@@ -4,6 +4,7 @@ import split.core.MemberId
 import split.core.MemberRepository
 import split.core.PlatformDirectory
 import split.telegram.IdentityResolver
+import split.telegram.IdentityResolving
 import split.telegram.ReplyContext
 import split.telegram.api.TelegramApi
 import split.telegram.extractMentions
@@ -16,6 +17,7 @@ class SplitDraftReplyHandler(
     private val platformDirectory: PlatformDirectory,
     private val telegramApi: TelegramApi,
     private val flowStarter: SplitFlowStarter,
+    private val identityResolver: IdentityResolving,
 ) {
     suspend fun handle(context: ReplyContext) {
         val draft = splitStateStore.find(context.chatId, context.replyToMessageId) as? PendingSplitDraft ?: return
@@ -108,6 +110,9 @@ class SplitDraftReplyHandler(
                 return
             }
             mentionedMemberIds += participantId
+        }
+        for (participantId in mentionedMemberIds) {
+            identityResolver.ensureGroupMembership(updated.groupId, participantId)
         }
         splitStateStore.clear(context.chatId, updated)
         flowStarter.start(

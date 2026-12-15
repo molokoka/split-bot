@@ -1,8 +1,0 @@
-graph TD
-    PC[ProjectConfig] -->|uses| SR[SmokeRun]
-    SR -->|run setup| CL[Cluster, kind+docker via runner]
-    SR -->|one per run| RN[RunNamespace]
-    RN -->|uses| KC[Kubectl]
-    CL -->|uses| KC
-    KC -->|pins context| CR[CommandRunner iface]
-    PR[ProcessCommandRunner] -->|implements| CR

@@ -4,9 +4,11 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import split.e2e.fake.core.BOT_USER
 import split.e2e.fake.core.CallbackUpdate
 import split.e2e.fake.core.MessageSnapshot
 import split.e2e.fake.core.MessageUpdate
+import split.e2e.fake.core.MyChatMemberUpdate
 import split.e2e.fake.core.TgChat
 import split.e2e.fake.core.TgUser
 import split.e2e.fake.core.Update
@@ -29,6 +31,7 @@ internal object TelegramWire {
                             put("data", update.data)
                         },
                     )
+                is MyChatMemberUpdate -> put("my_chat_member", myChatMemberJson(update))
             }
         }
 
@@ -67,6 +70,21 @@ internal object TelegramWire {
             put("error_code", status)
             put("description", description)
         }.toString()
+
+    private fun myChatMemberJson(update: MyChatMemberUpdate): JsonObject =
+        buildJsonObject {
+            put("chat", json.encodeToJsonElement(TgChat.serializer(), update.chat))
+            put("from", userJson(update.from))
+            put("date", update.date)
+            put("old_chat_member", botMemberJson(update.oldStatus))
+            put("new_chat_member", botMemberJson(update.newStatus))
+        }
+
+    private fun botMemberJson(status: String): JsonObject =
+        buildJsonObject {
+            put("status", status)
+            put("user", userJson(BOT_USER))
+        }
 
     private fun userJson(user: TgUser): JsonElement = json.encodeToJsonElement(TgUser.serializer(), user)
 }

@@ -7,6 +7,7 @@ import split.e2e.fake.core.BOT_USER
 import split.e2e.fake.core.CallbackUpdate
 import split.e2e.fake.core.MessageSnapshot
 import split.e2e.fake.core.MessageUpdate
+import split.e2e.fake.core.MyChatMemberUpdate
 import split.e2e.fake.core.TgChat
 import split.e2e.fake.core.TgUser
 
@@ -40,6 +41,22 @@ class TelegramWireSpec :
                         "from":{"id":999999,"first_name":"SplitE2EBot","username":"SplitE2EBot","is_bot":true},
                         "chat":{"id":-100,"type":"group"},"date":1700,"text":"Split how?"},
                       "data":"eq"}}
+                    """,
+                )
+        }
+
+        "my_chat_member json carries both statuses and the bot user" {
+            TelegramWire.updateJson(MyChatMemberUpdate(9, 1_700, chat, alice, "left", "member")) shouldBe
+                Json.parseToJsonElement(
+                    """
+                    {"update_id":9,"my_chat_member":{
+                      "chat":{"id":-100,"type":"group"},
+                      "from":{"id":1,"first_name":"Alice","username":"alice"},
+                      "date":1700,
+                      "old_chat_member":{"status":"left",
+                        "user":{"id":999999,"first_name":"SplitE2EBot","username":"SplitE2EBot","is_bot":true}},
+                      "new_chat_member":{"status":"member",
+                        "user":{"id":999999,"first_name":"SplitE2EBot","username":"SplitE2EBot","is_bot":true}}}}
                     """,
                 )
         }

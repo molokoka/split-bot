@@ -1,0 +1,57 @@
+package split.e2e.smoke
+
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.shouldBe
+import io.kotest.property.Arb
+import io.kotest.property.arbitrary.filter
+import io.kotest.property.arbitrary.string
+import io.kotest.property.checkAll
+
+private val membershipCases =
+    listOf(
+        Triple("left", "member", "[alice] adds the bot"),
+        Triple("kicked", "administrator", "[alice] adds the bot"),
+        Triple("member", "left", "[alice] removes the bot"),
+        Triple("administrator", "kicked", "[alice] removes the bot"),
+        Triple("member", "administrator", "[alice] changes the bot from member to administrator"),
+        Triple("left", "kicked", "[alice] changes the bot from left to kicked"),
+    )
+
+private val maskingCases =
+    listOf(
+        "2026-12-15 · paid" to "<date> · paid",
+        "2026-12-1" to "2026-12-1",
+        "12/15/2026" to "12/15/2026",
+        "3f2a9c1b · 2026-12-15" to "<id> · <date>",
+        "[alice] /delete 3f2a9c1b" to "[alice] /delete <id>",
+        "3f2a9c1" to "3f2a9c1",
+        "3f2a9c1b9" to "3f2a9c1b9",
+        "3F2A9C1B" to "3F2A9C1B",
+        "90.00" to "90.00",
+        "@bobby" to "@bobby",
+    )
+
+private val DATE_TOKEN = Regex("""\b\d{4}-\d{2}-\d{2}\b""")
+private val ID_TOKEN = Regex("""\b[0-9a-f]{8}\b""")
+
+class ChatTranscriptSpec :
+    StringSpec({
+        membershipCases.forEach { (old, new, rendered) ->
+            "a membership change renders as who added, removed or changed the bot: $old to $new" {
+                renderChat(listOf(BotMembershipChanged("alice", old, new))) shouldBe rendered
+            }
+        }
+
+        maskingCases.forEach { (text, masked) ->
+            "masking hides dates and expense ids and nothing else: $text" {
+                maskVolatile(text) shouldBe masked
+            }
+        }
+
+        "masking leaves text without dates or ids unchanged" {
+            val plain = Arb.string(0..60).filter { !DATE_TOKEN.containsMatchIn(it) && !ID_TOKEN.containsMatchIn(it) }
+            checkAll(plain) { text ->
+                maskVolatile(text) shouldBe text
+            }
+        }
+    })

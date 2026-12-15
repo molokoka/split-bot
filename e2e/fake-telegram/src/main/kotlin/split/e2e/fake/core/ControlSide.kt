@@ -17,6 +17,13 @@ interface ControlSide {
         data: String,
     ): PostedUpdate
 
+    fun botMembershipChanged(
+        chat: TgChat,
+        from: TgUser,
+        oldStatus: String,
+        newStatus: String,
+    ): PostedUpdate
+
     fun timeline(chatId: Long): List<ChatEvent>
 
     suspend fun awaitConfirmed(

@@ -21,6 +21,15 @@ data class PostMessage(
 ) : PostUpdate
 
 @Serializable
+@SerialName("my_chat_member")
+data class PostMyChatMember(
+    override val chat: TgChat,
+    override val from: TgUser,
+    val oldStatus: String,
+    val newStatus: String,
+) : PostUpdate
+
+@Serializable
 @SerialName("callback_query")
 data class PostCallbackQuery(
     override val chat: TgChat,

@@ -13,10 +13,18 @@ fun renderChat(events: List<ChatEvent>): String {
                 is UserSent -> renderUserSent(event)
                 is UserTapped -> "[${event.actor}] taps [${event.label}] on #${event.messageId}"
                 is BotAlerted -> renderAlert(event)
+                is BotMembershipChanged -> renderMembershipChange(event)
                 is BotEdited, is BotDeleted -> null
             }
         }.joinToString("\n")
 }
+
+private val DATE = Regex("""\b\d{4}-\d{2}-\d{2}\b""")
+private val EXPENSE_ID = Regex("""\b[0-9a-f]{8}\b""")
+private val ABSENT = setOf("left", "kicked")
+private val PRESENT = setOf("member", "administrator")
+
+fun maskVolatile(text: String): String = text.replace(DATE, "<date>").replace(EXPENSE_ID, "<id>")
 
 internal class MessageState(
     var text: String?,
@@ -40,10 +48,21 @@ internal fun foldMessageStates(events: List<ChatEvent>): Map<Long, MessageState>
                     keyboard = event.keyboard
                 }
             is BotDeleted -> states.remove(event.messageId)
-            is UserSent, is UserTapped, is BotAlerted -> {}
+            is UserSent, is UserTapped, is BotAlerted, is BotMembershipChanged -> {}
         }
     }
     return states
+}
+
+private fun renderMembershipChange(event: BotMembershipChanged): String {
+    val (old, new) = event.oldStatus to event.newStatus
+    val change =
+        when {
+            old in ABSENT && new in PRESENT -> "adds the bot"
+            old in PRESENT && new in ABSENT -> "removes the bot"
+            else -> "changes the bot from $old to $new"
+        }
+    return "[${event.actor}] $change"
 }
 
 private fun renderUserSent(event: UserSent): String {

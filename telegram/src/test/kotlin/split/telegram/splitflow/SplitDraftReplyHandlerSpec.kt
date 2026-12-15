@@ -35,7 +35,8 @@ private class DraftFixture(
             splitStateStore,
             flowStarter,
         )
-    val handler = SplitDraftReplyHandler(splitStateStore, memberRepository, platformDirectory, telegramApi, flowStarter)
+    val handler =
+        SplitDraftReplyHandler(splitStateStore, memberRepository, platformDirectory, telegramApi, flowStarter, resolver)
 }
 
 /** Runs [block] — a scenario where someone answers the bot's step-by-step /split prompts — against a fresh fixture. */
@@ -152,6 +153,21 @@ class SplitDraftReplyHandlerSpec :
                             group.alice to BigDecimal("45.00"),
                             group.bobby to BigDecimal("45.00"),
                         )
+                }
+            }
+
+            it("participants named in a reply join the group, so the confirmation names them") {
+                duringDraftReply {
+                    val group = aliceInGroupWithBobbyKnown()
+
+                    startSplit(group.alice, "equal 90 dinner")
+                    answerAsInvoker(group.alice, "@bobby")
+
+                    telegramApi.sentMessages.last().let { (_, text) ->
+                        text shouldBe
+                            "Expense added:\n\n@alice paid 90.00 USD for <b>dinner</b>, " +
+                            "split equally: @alice (45.00), @bobby (45.00)"
+                    }
                 }
             }
 

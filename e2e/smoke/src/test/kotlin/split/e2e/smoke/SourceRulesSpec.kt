@@ -35,6 +35,13 @@ class SourceRulesSpec :
             e2eModules.map { File(it, "build.gradle.kts") }.matching(Regex("""project\(""")).shouldBeEmpty()
         }
 
+        "smoke specs use the database only to count rows" {
+            val specs = suiteSources(File(repoRoot, "e2e/smoke")).filter { "/src/smoke/" in it.path }
+            specs.shouldNotBeEmpty()
+
+            specs.matching(Regex("""\.(query|reset)\(""")).shouldBeEmpty()
+        }
+
         "smoke code waits only on conditions" {
             val sources = kotlinSources(File(repoRoot, "e2e/smoke")).filterNot { it.name == "Deadlines.kt" }
             sources.shouldNotBeEmpty()

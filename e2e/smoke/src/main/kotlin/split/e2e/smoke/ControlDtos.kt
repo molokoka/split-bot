@@ -46,6 +46,15 @@ data class PostMessage(
 ) : PostUpdate
 
 @Serializable
+@SerialName("my_chat_member")
+data class PostMyChatMember(
+    val chat: TgChat,
+    val from: TgUser,
+    val oldStatus: String,
+    val newStatus: String,
+) : PostUpdate
+
+@Serializable
 @SerialName("callback_query")
 data class PostCallbackQuery(
     val chat: TgChat,
@@ -105,6 +114,14 @@ data class UserTapped(
     val messageId: Long,
     val label: String,
     val callbackData: String,
+) : ChatEvent
+
+@Serializable
+@SerialName("bot_membership_changed")
+data class BotMembershipChanged(
+    val actor: String,
+    val oldStatus: String,
+    val newStatus: String,
 ) : ChatEvent
 
 @Serializable

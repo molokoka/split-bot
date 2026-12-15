@@ -108,6 +108,18 @@ class FakeTelegram(
         return PostedUpdate(updateId)
     }
 
+    override fun botMembershipChanged(
+        chat: TgChat,
+        from: TgUser,
+        oldStatus: String,
+        newStatus: String,
+    ): PostedUpdate {
+        chats.botMembershipChanged(chat, from, oldStatus, newStatus)
+        val updateId =
+            updates.enqueue { id -> MyChatMemberUpdate(id, epochSeconds(), chat, from, oldStatus, newStatus) }
+        return PostedUpdate(updateId)
+    }
+
     override fun timeline(chatId: Long): List<ChatEvent> = chats.timeline(chatId)
 
     override suspend fun awaitConfirmed(

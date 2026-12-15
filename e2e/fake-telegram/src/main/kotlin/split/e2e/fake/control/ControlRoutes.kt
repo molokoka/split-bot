@@ -27,6 +27,8 @@ internal fun Route.controlRoutes(control: ControlSide) {
                 when (val update = json.decodeFromString(PostUpdate.serializer(), call.receiveText())) {
                     is PostMessage -> control.userSends(update.chat, update.from, update.text, update.replyToMessageId)
                     is PostCallbackQuery -> control.userTaps(update.chat, update.from, update.messageId, update.data)
+                    is PostMyChatMember ->
+                        control.botMembershipChanged(update.chat, update.from, update.oldStatus, update.newStatus)
                 }
             call.respondJson(PostedUpdate.serializer(), posted)
         }
