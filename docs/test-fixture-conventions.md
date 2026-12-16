@@ -1,150 +1,108 @@
 # Test fixture conventions
 
-How the Telegram module's Kotest fixtures are built, and why — worked out on
-`telegram/src/test/kotlin/split/telegram/splitflow/SplitFlowCallbackHandlerSpec.kt`
-as the reference implementation. Not yet applied everywhere; see the end of this
-file for what's still on the old pattern.
+How the `telegram` crate's test fixtures are built, and why. The specs live in one test binary,
+`telegram/tests/specs/`, with the shared fixtures under `telegram/tests/specs/support/`.
 
-## The shared identity core: `IdentityFixture`
+## One world per test: `World`
 
-Every fixture in this module needs the same four things to resolve who's who:
-`platformDirectory`, `memberRepository`, `groupRepository`, `resolver`, plus a
-`FakeTelegramApi`. `IdentityFixture` (`telegram/src/test/kotlin/split/telegram/IdentityFixture.kt`)
-holds that core once; domain-specific fixtures (`CallbackFixture`, and eventually
-`DraftFixture`/`ReplyFixture`/`CommandFixture`) extend it and add only what their
-handler-under-test needs (`expenseRepository`, `splitStateStore`, the handler itself).
+Every spec needs the same things to resolve who's who — the repositories, an `IdentityResolver`
+and a `FakeTelegramApi` — and most need the real handlers wired to them. `World`
+(`support/world.rs`) builds all of that once, against a fresh database, so a test starts with
+`let w = World::new();` and drives the bot the way people do:
+
+```rust
+w.alice_and_bobby_in_group();
+w.split("alice", "90 dinner @bobby");
+w.tap("alice", "Exact", None);
+w.reply_to_prompt("alice", "50");
+assert_eq!(w.chat(), "...");
+```
+
+A test that exercises one handler directly (a command spec, the callback handler spec) builds the
+handler from the world's fields — `w.group_repository.clone()`, `w.api.clone()` — rather than
+growing a fixture of its own.
+
+The database is SQLite's `:memory:`: a world holds a single `Rc<Connection>` that every repository
+shares, so nothing ever opens a second connection that would see a different, empty database. The
+`storage` tests use temp files instead, because they reconnect to check what survives a restart.
+
+## Assert on the chat, not on stored fields
+
+`FakeTelegramApi` records every send, edit, delete and alert in order, and `render_chat`
+(`support/transcript.rs`) turns that into what someone scrolling the chat would see: an edited
+message shows its latest text where it was first sent, a deleted one is gone, keyboards render as
+`[labels]`. A split-flow test asserts on `w.chat()` (or `w.chat_tail(n)` for its own slice), so it
+reads as a transcript. Stored fields are checked only where the chat can't show them.
 
 ## Building a cast: `personas()`
 
-Before: one hand-written method per combination of people × membership state —
-`aliceOnly()`, `aliceAndBob()`, `aliceAndBobInGroup()`, `aliceAndBobbyMemberOnly()`...
-Every new persona or combination meant a new method.
-
-After: a chain.
-
-```kotlin
-val group = personas().alice().bobby().inGroup()   // both become real group members
-val group = personas().alice().bobby().known()     // both resolved, neither is a member
+```rust
+let group = w.personas().alice().bobby().in_group(); // both become real group members
+let group = w.personas().alice().bobby().known();    // both resolved, neither is a member
 ```
 
-`inGroup()`/`known()` return a `GroupOf` with **named** accessors (`group.alice`,
-`group.bobby`, `group.groupId`) — never positional destructuring. Positional
-(`val (a, b, g) = ...`) would silently swap variables if a chain were reordered;
-named accessors can't.
+`in_group()`/`known()` return a `GroupOf` with **named** accessors (`group.alice()`,
+`group.bobby()`, `group.group_id`) — never a tuple. Destructuring by position would silently swap
+people if a chain were reordered; named accessors can't.
 
-Don't add a fluency connector like `.and()` between calls. This project's ktlint style
-force-wraps a call chain to one call per line once it exceeds **3 chained calls after
-the first expression** — `personas().alice().bobby().known()` (3 continuations) stays on
-one line, `personas().alice().bobby().carol().inGroup()` (4) gets force-wrapped. Adding
-`.and()` as a no-op connector burns one of those 3 for nothing, so it flips a chain from
-fitting to wrapping for zero semantic gain. If a real chain needs a 4th persona, split
-it — `val cast = personas().alice().bobby().carol(); val group = cast.inGroup()` —
-rather than let ktlint explode it across 5 lines.
+## The world remembers "the" group
 
-## The fixture remembers "the" group
-
-`IdentityFixture.groupId` is set once by `Personas.inGroup()`/`.known()`. Handler-tap
-helpers (`tapEqual`, `pick`, ...) read it directly instead of taking a `groupId`
-parameter — do NOT thread `groupId = group.groupId` through every call, it's pure
-noise once the fixture already knows it. (Also: check whether the handler under test
-even *uses* `context.groupId` before assuming it matters — `SplitFlowCallbackHandler`
-doesn't.)
+`personas().…in_group()`/`.known()` and `alice_and_bobby_in_group()` record the group on the world.
+Helpers that build contexts (`command_context`, `callback_context`, `reply_context`, `tap`) read it
+from there instead of taking a `group_id` parameter — don't thread the group through every call
+once the world already knows it.
 
 ## Never hard-code a participant's position
 
-The production callback data encodes *positions* in a keyboard (`splitPickData(index)`),
-but a test should never hand-type that index — it silently drifts out of sync with
-the participant list above it, and forces the reader to count to verify the test is
-even correct. Derive it instead:
+The production callback data encodes *positions* in a keyboard (`split_pick_data(index)`), but a
+test should never hand-type that index — it silently drifts out of sync with the participant list,
+and forces the reader to count. Derive it, and name the person at the call site:
 
-```kotlin
-private suspend fun CallbackFixture.pick(participant: MemberId, tappedBy: MemberId, ...) {
-    val index = currentFlow()!!.participantIds.indexOf(participant)
-    handler.handle(CallbackContext(..., splitPickData(index)))
+```rust
+fn pick(w: &World, participant: &MemberId, tapped_by: &MemberId, message_id: i64) {
+    let index = w.current_flow().unwrap().participant_ids.iter().position(|it| it == participant).unwrap();
+    tap(w, tapped_by, message_id, &split_pick_data(index));
 }
 ```
 
-Call sites then name the actual person: `pick(participant = group.bobby, tappedBy = group.alice, ...)`.
+Better still, tap by the label a person can see — `w.tap("alice", "@bobby", None)` — and let the
+world look up the callback data from the keyboard on screen. When two open flows show the same
+label, the test must say which message it means (`Some(message_id)`); `tap` fails rather than
+silently picking one.
 
 ## Don't vary a value nothing checks
 
-`callbackQueryId` is Telegram's opaque per-tap correlation id. Exactly one test in
-the file asserts it's echoed back (proving request/response correlation); everywhere
-else it's irrelevant. A few call sites used to override it to `"cbq"` instead of the
-shared default `"cbq1"` for no reason — that was drift, not a decision. If nothing
-asserts on a value, don't give it a second hard-coded variant; keep the default.
+`callback_query_id` is Telegram's opaque per-tap correlation id. The world always sends `"cbq1"`;
+only the tests that check it's echoed back look at it. If nothing asserts on a value, don't give
+it a second hard-coded variant.
 
-## Naming the scenario-runner wrapper
+## One member, one name: `bobby`, never `bob`
 
-```kotlin
-private suspend fun duringSplitFlow(block: suspend CallbackFixture.() -> Unit) {
-    withTestDatabase { db -> CallbackFixture(db).block() }
+There is one canonical second persona, `bobby` (member `"2"`, display name `Bob`). Telegram's
+mention pattern requires at least 5 characters (`@([a-zA-Z][a-zA-Z0-9_]{4,31})`), so `@bob` could
+never be mentioned at all — and one member can't have two names depending on which test resolved it
+first. Use `bobby` everywhere, including scenarios that never parse a mention. (A few command specs
+resolve a member with username `bob` directly, as the Kotlin specs they were ported from did; that
+member is only ever named in output, never mentioned.)
+
+## Asymmetric membership: fall back to `joined()`
+
+`in_group()` joins *everyone* resolved so far. For "alice is a member, bobby is merely known",
+compose it locally rather than complicating the chain:
+
+```rust
+fn alice_in_group_with_bobby_known(w: &World) -> GroupOf {
+    let group = w.personas().alice().bobby().known();
+    w.joined(&group.group_id, &[group.alice()]);
+    group
 }
 ```
 
-This collapses "open a DB, build a fixture, run the block as its receiver" into one
-call, and — because `block` is `suspend CallbackFixture.() -> Unit` — every test body
-inside it calls fixture members unqualified (`personas()`, `tapEqual(...)`,
-`telegramApi`, `currentFlow()`), no `fixture.` prefix anywhere.
+## Fakes for the edges
 
-Name it after **what the scenario is**, not the plumbing mechanism. `aCallback` and
-`withCallbackFixture` were both rejected in review for describing the wrapper's
-implementation (a callback handler) rather than the thing under test (an in-progress
-split flow someone is tapping buttons on) — `duringSplitFlow` is the name that
-survived. Each spec file will want its own domain word here, not a copy-pasted name.
-
-## Asymmetric membership: fall back to `joined()` directly
-
-`Personas.inGroup()` joins *everyone* resolved so far — there's no first-class support
-for "alice is a member, bob is merely known." That case is rare (one instance found
-across 5 fixtures) and not worth complicating the chain for. Compose it locally instead:
-
-```kotlin
-private suspend fun DraftFixture.aliceInGroupWithBobbyKnown(): GroupOf {
-    val group = personas().alice().bobby().known()
-    joined(group.groupId, listOf(group.alice))
-    return group
-}
-```
-
-## One member, one name: why the second persona is `bobby()`, not `bob()`
-
-First attempt at this doc had *two* foundational personas resolving to the same member
-id `"2"` — `bob()` (used by `CallbackFixture`/`ReplyFixture`) and `bobby()` (used by
-`DraftFixture`, which parses `@bobby` mentions out of message text). Reviewed and
-rejected: one member cannot have two different names depending on which test happens to
-resolve it first — that's not "the same person, two labels," it's just an inconsistent
-fixture.
-
-The fix isn't arbitrary either. Telegram's real mention regex requires **at least 5
-characters** (`@([a-zA-Z][a-zA-Z0-9_]{4,31})`) — `"bob"` (3 chars) can never be
-`@mentioned` at all; only `"bobby"` is a username Telegram would actually let exist. So
-there's one canonical second persona, `IdentityFixture.bobby()` / `Personas.bobby()` /
-`GroupOf.bobby`, used everywhere — including scenarios that never parse a mention from
-text, where the exact username doesn't matter but consistency does. Don't reintroduce a
-`bob()` alongside it, even for a fixture that "only" needs a second group member.
-
-## Also check whether `groupId` is used at all on the data-builder helpers
-
-`tapEqual`/`pick`/etc. dropped `groupId` because `SplitFlowCallbackHandler` ignores
-`CallbackContext.groupId` entirely. The same turned out true for `SplitFlowReplyHandler`
-and `SplitDraftReplyHandler` (neither reads `ReplyContext.groupId`) — but *not* for
-`SplitExpenseCommand`, which does use `CommandContext.groupId` to fetch the group. Either
-way, the *call site* still doesn't need to pass it explicitly: since the fixture already
-tracks "the" group via `IdentityFixture.groupId`, flow-builder helpers like
-`anEnteringAmountsFlow(invokerId, participantIds, ...)` can read `groupId` directly
-instead of taking it as a parameter — whether or not the handler under test happens to
-use the field once it's threaded through `ReplyContext`/`CommandContext`.
-
-## Migration status
-
-Done: `SplitFlowCallbackHandlerSpec.kt` (`CallbackFixture`), `CommandRouterSpec.kt`,
-`SplitDraftReplyHandlerSpec.kt` (`DraftFixture`), `SplitFlowReplyHandlerSpec.kt`
-(`ReplyFixture`).
-
-Still on the old per-file `*Fixture` + hand-written `aliceX()` pattern:
-
-- `telegram/src/test/kotlin/split/telegram/commands/SplitExpenseCommandSpec.kt` (`CommandFixture`)
-- `telegram/src/test/kotlin/split/telegram/FlowFixture.kt` — already has its own richer,
-  shared, business-verb DSL (`chat()`, `tap()`, `replyToPrompt()`, ...); worth deciding
-  whether it should be rebased on `IdentityFixture` or left as is.
+- `FakeTelegramApi` (`support/fake_api.rs`) stands in for the HTTP client and hands out message ids
+  from 1, so transcripts are stable.
+- `FakeIdentityResolver` (`support/fake_identity.rs`) returns ids equal to the external ones and
+  records what it was asked, for the router specs.
+- `MockTelegram` (`support/http_server.rs`) is a one-thread HTTP server for the real
+  `HttpTelegramApi`, recording each request's method, path and body.

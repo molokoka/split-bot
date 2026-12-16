@@ -49,8 +49,8 @@ tasks.test {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
     systemProperty("split.e2e.repoRoot", rootDir.absolutePath)
-    // The images only copy these installed apps, so they must be built first.
-    dependsOn(":telegram:installDist", ":e2e:fake-telegram:installDist")
+    // The fake's image only copies its installed app, so it must be built first; the bot's image compiles itself.
+    dependsOn(":e2e:fake-telegram:installDist")
 }
 
 val unitTest =

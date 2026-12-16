@@ -4,8 +4,8 @@ How `/split` works once it needs more than one message: where the in-flight stat
 update is routed back to the flow it belongs to, who is allowed to do what, and how a participant
 finds a split that has scrolled out of sight.
 
-The behaviour itself is specified by the tests. `SplitFlowSpec` (under
-`telegram/src/test/kotlin/split/telegram/splitflow/`) asserts against a rendering of the resulting
+The behaviour itself is specified by the tests. `split_flow.rs` (under
+`telegram/tests/specs/`) asserts against a rendering of the resulting
 chat, so each test reads as a transcript of what participants see. This document covers the
 structure those tests don't show, and the reasoning behind it.
 
@@ -24,9 +24,9 @@ Three properties hold the design together, each enabling the next:
 
 ```mermaid
 flowchart LR
-    A1["CommandRouter"] --> A2["SplitStateStore<br/>(suspend)"]
-    A2 --> A3["SplitFlowStateRepository<br/>interface, storage module"]
-    A3 --> A4["ExposedSplitFlowStateRepository"]
+    A1["CommandRouter"] --> A2["SplitStateStore"]
+    A2 --> A3["SplitFlowStateRepository<br/>trait, split-storage"]
+    A3 --> A4["SqliteSplitFlowStateRepository"]
     A4 --> A5[("split_flow_state<br/>SQLite, V3 migration")]
 ```
 
@@ -35,11 +35,9 @@ process. In `storage/`:
 
 | File | Role |
 | --- | --- |
-| `SplitFlowState.kt` | `SplitFlowStateRow` DTO + `SplitFlowStateRepository` interface + `SplitFlowStateType` |
-| `ExposedSplitFlowStateRepository.kt` | Exposed impl: `upsert`, `findByChatAndMessage`, `listByChat`, `delete`, `listSplitsByGroup` |
-| `JsonColumns.kt` | encode/decode helpers for the JSON text columns |
-| `Tables.kt` | `SplitFlowStateTable` |
-| `V3__add_split_flow_state.sql` | the migration |
+| `src/split_flow_state.rs` | `SplitFlowStateRow` + the `SplitFlowStateRepository` trait + `SplitFlowStateType`, and the rusqlite impl `SqliteSplitFlowStateRepository`: `upsert`, `find_by_chat_and_message`, `list_by_chat`, `delete`, `list_splits_by_group` |
+| `src/json_columns.rs` | encode/decode helpers for the JSON text columns |
+| `migrations/V3__add_split_flow_state.sql` | the migration |
 
 ## 2. The table
 
@@ -55,7 +53,7 @@ erDiagram
         TEXT state_type "DRAFT | SPLIT — discriminator"
         TEXT invoker_id FK
         TEXT description "both"
-        INTEGER amount_cents "both — cents, per ExpenseTable convention"
+        INTEGER amount_cents "both — cents, per the expense table's convention"
         TEXT currency "both"
         TEXT awaiting "DRAFT only: DESCRIPTION|AMOUNT|PARTICIPANTS"
         TEXT split_type_hint "DRAFT only"
@@ -85,19 +83,19 @@ flowchart TD
     U["Telegram update"] --> R{"CommandRouter"}
 
     R -->|"/command"| C["handlers[command]"]
-    R -->|"callback_query"| CB["SplitFlowCallbackHandler.handle"]
-    R -->|"text reply"| T{"isTrackedReply<br/>chatId, replyToMessageId"}
+    R -->|"callback_query"| CB["SplitFlowCallbackHandler::handle"]
+    R -->|"text reply"| T{"is_tracked<br/>chat_id, reply_to_message_id"}
 
-    T -->|"find() == null"| DROP["ignore<br/>(logged)"]
-    T -->|"found"| D{"BotApplication replyHandler:<br/>find(chatId, replyToMessageId)"}
+    T -->|"find() is None"| DROP["ignore<br/>(logged)"]
+    T -->|"found"| D{"main.rs reply handler:<br/>find(chat_id, reply_to_message_id)"}
     D -->|"PendingSplitDraft"| DR["SplitDraftReplyHandler"]
     D -->|"PendingSplit"| FR["SplitFlowReplyHandler"]
 
-    CB --> CBF{"data startsWith<br/>pending:enter:?"}
-    CBF -->|"yes"| PE["enterFromPendingList<br/>find(chatId, id from payload)"]
-    CBF -->|"no"| CBN["find(chatId, context.messageId)"]
+    CB --> CBF{"data starts_with<br/>pending:enter:?"}
+    CBF -->|"yes"| PE["enter_from_pending_list<br/>find(chat_id, id from payload)"]
+    CBF -->|"no"| CBN["find(chat_id, context.message_id)"]
 
-    find["SplitStateStore.find(chatId, messageId)<br/>↓<br/>WHERE chat_id = ? AND<br/>(prompt_message_id = ?<br/>OR actions_message_id = ?<br/>OR pending_prompt_message_id = ?)"]
+    find["SplitStateStore::find(chat_id, message_id)<br/>↓<br/>WHERE chat_id = ? AND<br/>(prompt_message_id = ?<br/>OR actions_message_id = ?<br/>OR pending_prompt_message_id = ?)"]
 
     T -.-> find
     D -.-> find
@@ -107,24 +105,24 @@ flowchart TD
     style find fill:#eef,stroke:#446
 ```
 
-A flow is reachable by any of the three message ids it owns, which is why `findByChatAndMessage`
+A flow is reachable by any of the three message ids it owns, which is why `find_by_chat_and_message`
 matches on all three: a participant may reply to the amount prompt, tap a row on the table, or tap
 Confirm on the actions message, and each has to arrive at the same row.
 
 ### Store API
 
-All suspending, since every call reaches the database:
+Each returns a `BotResult`, since every call reaches the database:
 
 | Method | Purpose |
 | --- | --- |
-| `find(chatId, messageId)` | the flow this message belongs to, by any of its three tracked ids |
-| `set(chatId, state)` | upsert, keyed by the state's own `promptMessageId` |
-| `clear(chatId, state)` | remove that one flow, leaving any others in the chat alone |
-| `listAll(chatId)` | every flow open in the chat — test introspection |
-| `listOpenSplits(groupId)` | `ENTERING_AMOUNTS` flows, for `/expenses pending` |
+| `find(chat_id, message_id)` | the flow this message belongs to, by any of its three tracked ids |
+| `set(chat_id, state)` | upsert, keyed by the state's own `prompt_message_id` |
+| `clear(chat_id, state)` | remove that one flow, leaving any others in the chat alone |
+| `list_all(chat_id)` | every flow open in the chat — test introspection |
+| `list_open_splits(group_id)` | `ENTERING_AMOUNTS` flows, for `/expenses pending` |
 
-`promptMessageId` is declared on the sealed `SplitState` interface, so `set` and `clear` derive the
-row key from any variant without caring which one they were handed.
+`SplitState::prompt_message_id()` answers for either variant of the enum, so `set` and `clear` derive
+the row key from any variant without caring which one they were handed.
 
 ## 4. Flow lifecycle
 
@@ -145,7 +143,7 @@ stateDiagram-v2
         end note
     }
 
-    PendingSplitDraft --> CHOOSING_MODE: flowStarter.start()
+    PendingSplitDraft --> CHOOSING_MODE: flow_starter.start()
 
     state "PendingSplit" as PS {
         CHOOSING_MODE --> ENTERING_AMOUNTS: tap Exact
@@ -176,19 +174,19 @@ differ in who they belong to.
 ```mermaid
 flowchart TD
     A["callback arrives"] --> B{"which action?"}
-    B -->|"Equal / Exact / Confirm / Cancel"| I{"requireInvoker"}
+    B -->|"Equal / Exact / Confirm / Cancel"| I{"require_invoker"}
     I -->|"no"| IA["alert: Only the person who<br/>started this split can do that."]
     I -->|"yes"| IOK["proceed"]
 
-    B -->|"pick:&lt;memberId&gt; (table row)"| P{"tapper == invoker<br/>OR tapper == that row's member?"}
+    B -->|"pick:&lt;index&gt; (table row)"| P{"tapper == invoker<br/>OR tapper == that row's member?"}
     P -->|"no"| PA["alert: Only the person who started<br/>this split, or that participant, can do that."]
-    P -->|"yes"| ASSIGN["assignPendingParticipant"]
+    P -->|"yes"| ASSIGN["assign_pending_participant"]
 
-    B -->|"pending:enter:&lt;promptMessageId&gt;"| Q{"tapper in flow.participantIds?"}
+    B -->|"pending:enter:&lt;prompt_message_id&gt;"| Q{"tapper in flow.participant_ids?"}
     Q -->|"no"| QA["alert: You're not part of this split."]
     Q -->|"yes"| ASSIGN
 
-    R["text reply to the pending prompt"] --> S{"memberId == invoker<br/>OR == pendingParticipantId?"}
+    R["text reply to the pending prompt"] --> S{"member_id == invoker<br/>OR == pending_participant_id?"}
     S -->|"no"| SD["ignored"]
     S -->|"yes"| SOK["amount recorded"]
 
@@ -220,30 +218,30 @@ sequenceDiagram
 
     Alice->>TG: "/expenses pending"
     TG->>Cmd: CommandContext, args = "pending"
-    Cmd->>Store: listOpenSplits(groupId)
+    Cmd->>Store: list_open_splits(group_id)
     Store->>DB: "WHERE group_id = ? AND state_type = 'SPLIT'"
     DB-->>Store: rows
-    Store-->>Cmd: "PendingSplit list, filtered to ENTERING_AMOUNTS"
-    Cmd->>TG: "table: Split | Status (per-participant amount or —)<br/>+ one button per flow: pending:enter:<promptMessageId>"
+    Store-->>Cmd: "PendingSplit list, filtered to EnteringAmounts"
+    Cmd->>TG: "table: Split | Status (per-participant amount or —)<br/>+ one button per flow: pending:enter:<prompt_message_id>"
 
     Alice->>TG: "taps Enter your amount — dinner"
     TG->>CB: "callback data = pending:enter:7"
-    CB->>Store: find(chatId, 7)
+    CB->>Store: find(chat_id, 7)
     alt flow gone (confirmed/cancelled meanwhile)
         CB->>TG: "alert: This split is no longer active."
     else Alice not a participant
         CB->>TG: "alert: You're not part of this split."
     else ok
         CB->>TG: "fresh force-reply prompt at the bottom of the chat"
-        CB->>Store: "set(pendingParticipantId = Alice, pendingPromptMessageId = new, autoAdvance = false)"
+        CB->>Store: "set(pending_participant_id = Alice, pending_prompt_message_id = new, pending_is_auto_advance = false)"
     end
 
     Alice->>TG: "replies 30 to that prompt"
-    TG->>RH: "ReplyContext (routed via find on replyToMessageId)"
-    RH->>Store: "set(amountsEntered + Alice→30)"
+    TG->>RH: "ReplyContext (routed via find on reply_to_message_id)"
+    RH->>Store: "set(amounts_entered + Alice→30)"
 ```
 
-`buildPendingSplitsMessage`, `pendingSplitsKeyboard` and `pendingSplitEnterData` build the message;
+`build_pending_splits_message`, `pending_splits_keyboard` and `pending_split_enter_data` build the message;
 `PENDING_ENTER_PREFIX = "pending:enter:"`. With nothing open it is a plain "No pending splits." and
 no keyboard. Entering the amount goes through the ordinary prompt-and-reply path — the list's only
 job is to hand you a message you can reply to.
@@ -255,12 +253,12 @@ not destroy the prompt a bystander is already composing a reply to:
 
 ```mermaid
 flowchart TD
-    START["assignPendingParticipant(context, flow, memberId)"] --> D{"flow.pendingParticipantId exists<br/>AND != tapper<br/>AND != the member being assigned?"}
+    START["assign_pending_participant(context, flow, member_id)"] --> D{"flow.pending_participant_id exists<br/>AND != tapper<br/>AND != the member being assigned?"}
     D -->|"yes — a genuine third party held the slot"| N["keep their prompt message<br/>send: '@displaced, someone else is entering<br/>their amount now — tap Enter your<br/>amount again when you're ready.'"]
     D -->|"no — it was the tapper's own / the same slot"| DEL["delete the stale pending prompt"]
-    N --> P["send fresh prompt to memberId"]
+    N --> P["send fresh prompt to member_id"]
     DEL --> P
-    P --> S["set(pendingParticipantId = memberId,<br/>pendingPromptMessageId = new,<br/>pendingIsAutoAdvance = false)"]
+    P --> S["set(pending_participant_id = member_id,<br/>pending_prompt_message_id = new,<br/>pending_is_auto_advance = false)"]
 ```
 
 Auto-advance stops once someone claims a slot out of order: whoever took it chose their moment, and
@@ -271,8 +269,8 @@ walking the list on from there would reopen a slot nobody asked for.
 The decisions that aren't recoverable from reading the code.
 
 **Self-entry is folded into Exact, not a third mode.** A participant answering for themselves and
-the payer filling in everyone produce the same expense by the same path — `resolveExactSplit` stays
-the only finalization route, and the result is a `SplitType.EXACT` expense either way. Adding a
+the payer filling in everyone produce the same expense by the same path — `resolve_exact_split` stays
+the only finalization route, and the result is a `SplitType::Exact` expense either way. Adding a
 "self-service" mode would have meant a second way to reach an identical outcome, and a button
 everyone has to understand before they can use either.
 
@@ -297,7 +295,7 @@ Cancel is the only way to close one early, and a TTL is worth adding only if aba
 to be a real problem.
 
 **One layering wrinkle worth knowing.** `SplitStateStore` imports `SplitFlowStateRow` and
-`SplitFlowStateRepository` from `split.storage` directly, whereas the other repository interfaces
-the adapter uses (`ExpenseRepository`, `MemberRepository`, `PlatformDirectory`) live in `core`.
+`SplitFlowStateRepository` from `split_storage` directly, whereas the other repository traits
+the adapter uses (`ExpenseRepository`, `MemberRepository`, `PlatformDirectory`) live in `split_core`.
 Flow state is adapter-level rather than domain state, so it doesn't belong in `core` — but the
 inconsistency is real, and worth resolving if a second adapter ever appears.

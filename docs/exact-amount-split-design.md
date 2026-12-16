@@ -3,13 +3,13 @@
 ## Purpose
 
 `/split` currently only supports splitting an expense equally among its
-participants (`resolveEqualSplit`). The `core` module already implements
-`resolveExactSplit` (each participant's exact share, validated to sum to the
-expense total) and `resolveSharesSplit`, both fully tested — the gap is
+participants (`resolve_equal_split`). The `core` module already implements
+`resolve_exact_split` (each participant's exact share, validated to sum to the
+expense total) and `resolve_shares_split`, both fully tested — the gap is
 entirely in the Telegram adapter, which never calls anything but
-`resolveEqualSplit`. This spec adds an interactive way to enter exact
+`resolve_equal_split`. This spec adds an interactive way to enter exact
 per-person amounts. Shares-based splitting stays out of scope (not asked
-for; `resolveSharesSplit` is unaffected and trivial to wire up later using
+for; `resolve_shares_split` is unaffected and trivial to wire up later using
 the same mechanics).
 
 ## Diagrams
@@ -22,10 +22,10 @@ flowchart TD
     Complete -- no --> Draft["PendingSplitDraft\nasks for the missing fields,\none reply at a time"]
     Draft -->|field answered, one still missing| Draft
     Draft -->|all fields collected| Starter
-    Complete -- yes --> Starter["SplitFlowStarter.start"]
+    Complete -- yes --> Starter["SplitFlowStarter::start"]
     Starter --> Inline{"exact amounts\ngiven inline?"}
     Inline -- yes --> Exact1["create EXACT expense\nimmediately"]
-    Inline -- no --> Hint{splitTypeHint}
+    Inline -- no --> Hint{split_type_hint}
     Hint -- EQUAL --> Equal1["create EQUAL expense\nimmediately"]
     Hint -- EXACT --> Entering["PendingSplit: ENTERING_AMOUNTS\n(mode choice skipped)"]
     Hint -- none --> Choosing["PendingSplit: CHOOSING_MODE\nEqual / Exact buttons"]
@@ -48,7 +48,7 @@ stateDiagram-v2
         [*] --> AutoAdvancing
         AutoAdvancing --> AutoAdvancing: valid reply, unfilled\nparticipants remain
         AutoAdvancing --> NothingPending: valid reply, every\nparticipant now filled
-        AutoAdvancing --> ManuallyPinned: tap a participant button\n(pendingIsAutoAdvance = false)
+        AutoAdvancing --> ManuallyPinned: tap a participant button\n(pending_is_auto_advance = false)
         ManuallyPinned --> NothingPending: valid reply\n(auto-advance suppressed)
         ManuallyPinned --> ManuallyPinned: tap a different\nparticipant button
         NothingPending --> ManuallyPinned: tap a participant button\n(edit before confirming)
@@ -59,7 +59,7 @@ stateDiagram-v2
 
 ## Out of scope
 
-- Shares-based splitting UX (`resolveSharesSplit` already exists in
+- Shares-based splitting UX (`resolve_shares_split` already exists in
   `core`, unused by the adapter; same mechanics could wire it up later).
 - Multi-payer expenses / bill-photo attachment — raised as a possible
   second iteration during design, then dropped; not part of this spec.

@@ -1,3 +1,11 @@
-# The image only copies the installed app, so nothing else goes into the build context.
+# The image compiles the Cargo workspace, so only its manifests and sources go into the build context.
 *
-!telegram/build/install/telegram
+!Cargo.toml
+!Cargo.lock
+!core/Cargo.toml
+!core/src
+!storage/Cargo.toml
+!storage/src
+!storage/migrations
+!telegram/Cargo.toml
+!telegram/src

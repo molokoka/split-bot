@@ -1,9 +1,5 @@
 rootProject.name = "split"
 
-include("core")
-include("storage")
-include("telegram")
-
 include("e2e:fake-telegram")
 include("e2e:smoke")
 

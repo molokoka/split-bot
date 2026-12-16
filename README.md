@@ -2,32 +2,44 @@
 
 A Telegram bot that splits shared expenses within a group and tracks who owes whom.
 
-Kotlin/Gradle multi-module project:
+A Rust (Cargo) workspace, plus Kotlin/Gradle modules for the end-to-end tests:
 
-- `core` — domain logic (balances, settlements), no I/O.
-- `storage` — SQLite persistence via Exposed + Flyway migrations.
-- `telegram` — the bot adapter: command parsing, message formatting, the Telegram HTTP API client, and the composition root (`BotApplication.kt`).
+- `core` (`split-core`) — domain logic (balances, settlements), no I/O.
+- `storage` (`split-storage`) — SQLite persistence via `rusqlite`, with a migration runner that keeps Flyway's `flyway_schema_history` table.
+- `telegram` (`split-telegram`) — the bot adapter: command parsing, message formatting, the Telegram HTTP API client, and the composition root (`src/main.rs`).
+- `e2e/fake-telegram`, `e2e/smoke` (Gradle) — a fake Telegram server and the smoke suite that runs the bot's image against it.
 
 ## Prerequisites
 
-- JDK 17
+- Rust 1.96 or newer (`rustup` installs it)
+- JDK 17, only for the `e2e` modules
 - A Telegram account, if you want to run the bot against real Telegram (see below)
 
-No other setup is required — `./gradlew` (the wrapper) downloads Gradle and all dependencies on first run.
+No other setup is required — Cargo and `./gradlew` (the wrapper) download all dependencies on first run.
 
 ## Running locally (tests)
 
 ```bash
-./gradlew test
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
 ```
 
-Runs the unit tests across `core`, `storage`, `telegram` and the `e2e` modules. This is the normal local dev loop — no Telegram token or network access needed.
+Runs the unit tests across `core`, `storage` and `telegram`, then the lints. This is the normal local dev loop — no Telegram token or network access needed.
 
-Run a single module or test class when iterating:
+Run one crate or one test when iterating:
 
 ```bash
-./gradlew :telegram:test --tests "split.telegram.CommandRouterSpec"
+cargo test -p split-telegram command_router
 ```
+
+The `e2e` modules' own unit tests and lints (`fake-telegram`, the smoke module's `unitTest`, ktlint, detekt) run with Gradle:
+
+```bash
+./gradlew check
+```
+
+Use `check`, not `test`: `./gradlew test` skips the smoke module's unit tests.
 
 ### Smoke tests on a local Kubernetes cluster
 
@@ -37,7 +49,7 @@ Run a single module or test class when iterating:
 
 Builds the production image and deploys it with the production manifests in `k8s/base` (through the test overlay in `k8s/overlays/e2e`) to a local [kind](https://kind.sigs.k8s.io) cluster named `split-e2e`, next to a fake Telegram server (`e2e/fake-telegram`), then talks Telegram to the bot. The run deploys one namespace and resets the bot's database (through a `sqlite` sidecar the overlay adds, `e2e/sqlite-sidecar`) and the fake's chats before each test. Needs `kind`, `docker` and `kubectl` on `PATH` and Docker running.
 
-The cluster is reused if it already exists, and deleted at the end only if the run created it; set `E2E_KEEP_CLUSTER` to any value to keep it (even `0` or `false` keep it). Its kubeconfig is written to `e2e/smoke/build/kind-split-e2e.kubeconfig`, so your own kubeconfig and current context are left alone. A plain `./gradlew test` never runs the smoke tests.
+The cluster is reused if it already exists, and deleted at the end only if the run created it; set `E2E_KEEP_CLUSTER` to any value to keep it (even `0` or `false` keep it). Its kubeconfig is written to `e2e/smoke/build/kind-split-e2e.kubeconfig`, so your own kubeconfig and current context are left alone. A plain `./gradlew test` or `./gradlew check` never runs the smoke tests.
 
 Don't run two smoke runs at once, even from different worktrees: they share the `split-e2e` cluster and the `:e2e` image tags, and each run deletes the namespaces it finds left over from earlier runs, so a second run breaks the first.
 
@@ -51,7 +63,7 @@ In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` (or re
 
 ### 2. Set environment variables
 
-The app reads these env vars directly (`System.getenv`) — nothing loads `.env` automatically, so export them in your shell first:
+The app reads these env vars directly — nothing loads `.env` automatically, so export them in your shell first:
 
 ```bash
 export TELEGRAM_BOT_TOKEN="<token from BotFather>"
@@ -63,7 +75,7 @@ export SPLIT_DB_PATH="./split-manual-test.db"
 
 `SPLIT_DB_PATH` points at a local SQLite file; if you skip it, the bot falls back to `./split-dev.db`. Either way the file is created and migrated automatically on startup — you don't need to set it up yourself. Point it at a throwaway path so you don't pollute your real dev database.
 
-A relative `SPLIT_DB_PATH` resolves against `telegram/` (Gradle's `application` plugin runs `:telegram:run` with that module's directory as the working directory), not the repo root you're running `./gradlew` from — look there if a relative path seems to "disappear."
+A relative `SPLIT_DB_PATH` resolves against the directory you run `cargo` from.
 
 If you keep these values in a `.env` file at the project root instead (gitignored, so it's safe to keep real values there), load it into your shell before running:
 
@@ -74,7 +86,7 @@ set -a; source .env; set +a
 ### 3. Run the bot
 
 ```bash
-./gradlew :telegram:run
+cargo run --release --bin split-telegram
 ```
 
 You should see `Bot started, polling for updates...`. Leave it running in the foreground.
@@ -85,8 +97,8 @@ Most flows are only really testable with more than one member, and you're the on
 user in your own test chat. Rather than recruiting accounts, apply a named scenario:
 
 ```bash
-./gradlew :telegram:seed --args="-1001234567890 members"
-./gradlew :telegram:seed --args="list"     # what's available
+cargo run --bin seed -- -1001234567890 members
+cargo run --bin seed -- list     # what's available
 ```
 
 The first argument is your chat's id — the bot logs it on every command (`command "/help" chat=…`),
@@ -101,8 +113,7 @@ so message it once and copy it from there.
 
 Scenarios build their state through the same `IdentityResolver` and repositories the bot uses, so
 what they leave behind is what the bot itself would have written — and re-running is safe, since
-anyone already present is left alone. The command reads `SPLIT_DB_PATH` exactly like the bot does;
-unlike `:telegram:run`, a relative path here resolves against the repo root.
+anyone already present is left alone. The command reads `SPLIT_DB_PATH` exactly like the bot does.
 
 In-flight splits aren't seedable, by design: a `split_flow_state` row is keyed by Telegram message
 ids, so a fabricated one would point at messages that were never sent — a row with no table to look

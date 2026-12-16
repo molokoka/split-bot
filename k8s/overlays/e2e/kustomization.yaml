@@ -34,9 +34,6 @@ patches:
       - op: add
         path: /spec/template/spec/containers/0/imagePullPolicy
         value: Never
-      # Production's 250m CPU limit throttles JVM startup, which dominates the run's start and every bot restart.
-      - op: remove
-        path: /spec/template/spec/containers/0/resources/limits/cpu
       - op: add
         path: /spec/template/spec/containers/0/env/-
         value:

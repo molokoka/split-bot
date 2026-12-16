@@ -35,11 +35,10 @@ docker login rg.fr-par.scw.cloud/split -u nologin --password-stdin <<< "$SCW_SEC
 
 ## 3. Build and push the image
 
-The image only copies the app Gradle installs, so always run `installDist` first,
-or you ship whatever build is already in `telegram/build/install`:
+The image compiles the Cargo workspace itself (a `rust:1.96-bookworm` build stage, then a
+distroless runtime), so there is nothing to build on the host first:
 
 ```bash
-./gradlew :telegram:installDist
 docker build -t rg.fr-par.scw.cloud/split/split-telegram-bot:latest .
 docker push rg.fr-par.scw.cloud/split/split-telegram-bot:latest
 ```
@@ -76,7 +75,6 @@ You should see `Bot started, polling for updates...` in the logs.
 ## Redeploying after a code change
 
 ```bash
-./gradlew :telegram:installDist
 docker build -t rg.fr-par.scw.cloud/split/split-telegram-bot:<new-tag> .
 docker push rg.fr-par.scw.cloud/split/split-telegram-bot:<new-tag>
 kubectl -n split set image deployment/split-telegram-bot \
@@ -90,11 +88,22 @@ replica or switch it to `RollingUpdate`.
 
 ## Other useful commands
 
-Shell into the running container (inspect the SQLite file, check env,
-etc.) — no SSH or security-group changes needed:
+The runtime image is distroless, so it has no shell. To inspect the SQLite
+file or the environment, attach a throwaway debug container that shares the
+bot's process namespace — no SSH or security-group changes needed (the
+database is at `/proc/1/root/data/split.db` from inside it):
 
 ```bash
-kubectl -n split exec -it deployment/split-telegram-bot -- sh
+POD=$(kubectl -n split get pod -l app=split-telegram-bot -o name | head -1)
+kubectl -n split debug -it "$POD" --image=busybox --target=split-telegram-bot -- sh
+```
+
+Measure the bot's resident memory, for sizing `resources` in
+`k8s/base/deployment.yaml`:
+
+```bash
+POD=$(kubectl -n split get pod -l app=split-telegram-bot -o name | head -1)
+kubectl -n split debug -it "$POD" --image=busybox --target=split-telegram-bot -- grep VmRSS /proc/1/status
 ```
 
 Stop the bot without losing data (scales to 0 — the Deployment, Secret,

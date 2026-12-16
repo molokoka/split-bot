@@ -1,4 +1,12 @@
 # Fallback for builders without BuildKit, which ignore the per-Dockerfile files: allow only what the images copy.
 *
-!telegram/build/install/telegram
+!Cargo.toml
+!Cargo.lock
+!core/Cargo.toml
+!core/src
+!storage/Cargo.toml
+!storage/src
+!storage/migrations
+!telegram/Cargo.toml
+!telegram/src
 !e2e/fake-telegram/build/install/fake-telegram
