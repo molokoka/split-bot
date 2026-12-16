@@ -38,13 +38,17 @@ docker login rg.fr-par.scw.cloud/split -u nologin --password-stdin <<< "$SCW_SEC
 The image compiles the Cargo workspace itself (a `rust:1.96-bookworm` build stage, then a
 distroless runtime), so there is nothing to build on the host first:
 
+Tag it with the commit's short SHA, never `latest`: the manifest pins that exact tag,
+so applying it can't roll the bot back to an older image.
+
 ```bash
-docker build -t rg.fr-par.scw.cloud/split/split-telegram-bot:latest .
-docker push rg.fr-par.scw.cloud/split/split-telegram-bot:latest
+TAG=$(git rev-parse --short HEAD)
+docker build -t rg.fr-par.scw.cloud/split/split-telegram-bot:$TAG .
+docker push rg.fr-par.scw.cloud/split/split-telegram-bot:$TAG
 ```
 
-If your registry namespace or region differs from `split` / `fr-par`, adjust
-the tag here and the `image:` field in `k8s/base/deployment.yaml` to match.
+Then set the `image:` field in `k8s/base/deployment.yaml` to that tag. If your
+registry namespace or region differs from `split` / `fr-par`, adjust it there too.
 
 ## 4. Create the namespace and secret
 
@@ -74,12 +78,18 @@ You should see `Bot started, polling for updates...` in the logs.
 
 ## Redeploying after a code change
 
+Build and push the commit's image, pin its tag in the manifest, commit that, then apply:
+
 ```bash
-docker build -t rg.fr-par.scw.cloud/split/split-telegram-bot:<new-tag> .
-docker push rg.fr-par.scw.cloud/split/split-telegram-bot:<new-tag>
-kubectl -n split set image deployment/split-telegram-bot \
-  split-telegram-bot=rg.fr-par.scw.cloud/split/split-telegram-bot:<new-tag>
+TAG=$(git rev-parse --short HEAD)
+docker build -t rg.fr-par.scw.cloud/split/split-telegram-bot:$TAG .
+docker push rg.fr-par.scw.cloud/split/split-telegram-bot:$TAG
+sed -i '' "s|split-telegram-bot:.*$|split-telegram-bot:$TAG|" k8s/base/deployment.yaml
+kubectl apply -f k8s/base/deployment.yaml
 ```
+
+The manifest then always names the image that's running. Don't use `kubectl set image`
+on its own: the next `apply` would put the manifest's older tag back.
 
 The `Recreate` strategy in `k8s/base/deployment.yaml` is required, not incidental:
 the bot long-polls Telegram for updates, and two replicas polling at once

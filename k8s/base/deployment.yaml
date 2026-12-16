@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: split-telegram-bot
-          image: rg.fr-par.scw.cloud/split/split-telegram-bot:latest
+          image: rg.fr-par.scw.cloud/split/split-telegram-bot:653bfe2
           env:
             - name: SPLIT_DB_PATH
               value: /data/split.db
