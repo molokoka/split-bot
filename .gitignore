@@ -11,3 +11,4 @@ split-manual-test.db*
 split-manual-test-*.db*
 bot-run.log
 *.local.md
+target/

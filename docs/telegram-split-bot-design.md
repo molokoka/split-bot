@@ -14,10 +14,10 @@ code is written as part of this spec.
 
 ## Architecture
 
-A single Kotlin process, split into two layers:
+A single Rust process, split into two layers:
 
 - **Core domain module** — expenses, balances, debt simplification,
-  settle-up. Pure Kotlin, no Telegram types, no I/O framework coupling.
+  settle-up. Pure Rust, no Telegram types, no I/O framework coupling.
 - **Telegram adapter module** — command parsing, inline keyboards, message
   formatting. Calls into the core module; never touches ledger tables
   directly.
@@ -38,25 +38,25 @@ target; this spec predates that decision).
 
 Two layers: a **platform mapping layer** that is the only place aware of
 Telegram-specific identifiers, and a **core ledger layer** that is fully
-platform-agnostic — see `core/src/main/kotlin/split/core/Entities.kt` and
-`Repositories.kt` for the actual shape, and `sqlite-persistence-design.md`
+platform-agnostic — see `core/src/entities.rs` and
+`core/src/repositories.rs` for the actual shape, and `sqlite-persistence-design.md`
 for the storage-layer reasoning.
 
 Balances are always scoped to a **(group, currency)** pair. A group that
 logs expenses in two currencies effectively has two independent ledgers —
 there is no conversion between currencies.
 
-`Expense.splitType` records how the split was *entered*, purely for
+`Expense::split_type` records how the split was *entered*, purely for
 display. It plays no role after creation — split resolution happens once,
 at creation time, and always produces concrete `ExpenseShare` rows that
 all downstream logic (balances, debt simplification) sums, never
-inspecting `splitType` again. An equal split that doesn't divide evenly
+inspecting `split_type` again. An equal split that doesn't divide evenly
 rounds each share down to the nearest cent, and the leftover cents are
 added to the payer's own share, so the payer never "gains" from rounding
 (see `core`'s split-resolution tests for the exact behavior).
 
-In the Kotlin domain layer, an `Expense` is modeled as one aggregate object
-holding a `shares: List<ExpenseShare>` — the repository is what translates
+In the Rust domain layer, an `Expense` is modeled as one aggregate object
+holding a `shares: Vec<ExpenseShare>` — the repository is what translates
 between this in-memory shape and the two normalized tables
 (`Expense` + `ExpenseShare`, joined on `expense_id`) when reading or
 writing.
@@ -88,8 +88,8 @@ mitigations, both adopted:
 
 ## Commands
 
-The full command set and its exact behavior lives in `BOT_COMMANDS`
-(`telegram/src/main/kotlin/split/telegram/commands/HelpCommand.kt`) and
+The full command set and its exact behavior lives in `bot_commands()`
+(`telegram/src/commands/help.rs`) and
 each command's own handler + test file, not here.
 
 ## Debt simplification (`/settle_suggest`)
