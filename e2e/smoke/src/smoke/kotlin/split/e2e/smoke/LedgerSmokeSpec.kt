@@ -5,13 +5,13 @@ import io.kotest.matchers.shouldBe
 
 private const val GROUP_ID = -100L
 
-@CaptureK8sLogs
+@CaptureLogs
 class LedgerSmokeSpec :
     StringSpec({
-        val k8s = extension(K8sIntegrationTestExtension())
+        val smoke = extension(SmokeTestExtension())
 
-        val cluster by lazy { k8s.cluster }
-        val chat by lazy { cluster.telegramChat(GROUP_ID) }
+        val environment by lazy { smoke.environment }
+        val chat by lazy { environment.telegramChat(GROUP_ID) }
 
         "a group settles up" {
             chat.givenCast(ALICE, BOBBY)

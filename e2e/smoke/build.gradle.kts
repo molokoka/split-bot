@@ -12,7 +12,7 @@ repositories {
 val kotestVersion = "5.9.1"
 val ktorVersion = "3.5.2"
 
-// src/smoke holds the smoke suite, which needs a kind cluster and runs as `test`; src/test holds the unit tests.
+// src/smoke holds the smoke suite, which runs on kind as `test` and on Compose as `composeTest`; src/test holds the unit tests.
 val smokeSourceSet =
     sourceSets.create("smoke") {
         compileClasspath += sourceSets.main.get().output
@@ -37,11 +37,10 @@ dependencies {
     "smokeImplementation"("io.kotest:kotest-assertions-core:$kotestVersion")
 }
 
-tasks.test {
+fun Test.runsSmokeSuiteOn(target: String) {
     testClassesDirs = smokeSourceSet.output.classesDirs
     classpath = smokeSourceSet.runtimeClasspath
     useJUnitPlatform()
-    description = "Runs the smoke suite against a local kind cluster."
     outputs.upToDateWhen { false }
     testLogging {
         events("passed", "failed", "skipped")
@@ -49,8 +48,20 @@ tasks.test {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
     systemProperty("split.e2e.repoRoot", rootDir.absolutePath)
+    systemProperty("split.e2e.target", target)
     // The fake's image only copies its installed app, so it must be built first; the bot's image compiles itself.
     dependsOn(":e2e:fake-telegram:installDist")
+}
+
+tasks.test {
+    description = "Runs the smoke suite against a local kind cluster."
+    runsSmokeSuiteOn("kind")
+}
+
+tasks.register<Test>("composeTest") {
+    description = "Runs the smoke suite against the bot under Docker Compose."
+    group = "verification"
+    runsSmokeSuiteOn("compose")
 }
 
 val unitTest =
@@ -64,7 +75,7 @@ val unitTest =
         classpath = sourceSets.test.get().runtimeClasspath
         useJUnitPlatform()
         systemProperty("split.e2e.repoRoot", rootDir.absolutePath)
-        // The smoke suite only runs against a cluster, so compile it here or a broken spec waits for the next kind run.
+        // The smoke suite only runs against kind or Compose, so compile it here or a broken spec waits for the next run.
         dependsOn(tasks.named("ktlintCheck"), tasks.named("detekt"), tasks.named(smokeSourceSet.classesTaskName))
     }
 

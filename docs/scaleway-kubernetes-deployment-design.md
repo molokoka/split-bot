@@ -25,7 +25,7 @@ machine, with the SQLite database persisted across restarts.
   to the Telegram API.
 - **Namespace**: dedicated `split` namespace.
 
-Manifests live in `k8s/` at the repo root, with `k8s/README.md` walking
+Manifests live in `e2e/k8s/`, with `e2e/k8s/README.md` walking
 through cluster/registry creation (cluster and registry don't exist yet)
 through to a running deployment and redeploys.
 

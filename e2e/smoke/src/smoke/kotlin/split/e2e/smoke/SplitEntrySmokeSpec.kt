@@ -6,14 +6,14 @@ import io.kotest.matchers.shouldBe
 private const val GROUP_ID = -100L
 private const val ONE_LINE_EXPENSES = 3L
 
-@CaptureK8sLogs
+@CaptureLogs
 class SplitEntrySmokeSpec :
     StringSpec({
-        val k8s = extension(K8sIntegrationTestExtension())
+        val smoke = extension(SmokeTestExtension())
 
-        val cluster by lazy { k8s.cluster }
-        val chat by lazy { cluster.telegramChat(GROUP_ID) }
-        val db by lazy { cluster.botDatabase() }
+        val environment by lazy { smoke.environment }
+        val chat by lazy { environment.telegramChat(GROUP_ID) }
+        val db by lazy { environment.botDatabase() }
 
         "one-line splits, currency and their errors" {
             chat.givenCast(ALICE, BOBBY)

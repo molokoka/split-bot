@@ -47,13 +47,13 @@ docker build -t rg.fr-par.scw.cloud/split/split-telegram-bot:$TAG .
 docker push rg.fr-par.scw.cloud/split/split-telegram-bot:$TAG
 ```
 
-Then set the `image:` field in `k8s/base/deployment.yaml` to that tag. If your
+Then set the `image:` field in `e2e/k8s/base/deployment.yaml` to that tag. If your
 registry namespace or region differs from `split` / `fr-par`, adjust it there too.
 
 ## 4. Create the namespace and secret
 
 ```bash
-kubectl apply -f k8s/base/namespace.yaml
+kubectl apply -f e2e/k8s/base/namespace.yaml
 
 kubectl create secret generic split-telegram \
   --namespace split \
@@ -63,8 +63,8 @@ kubectl create secret generic split-telegram \
 ## 5. Apply the storage and deployment
 
 ```bash
-kubectl apply -f k8s/base/pvc.yaml
-kubectl apply -f k8s/base/deployment.yaml
+kubectl apply -f e2e/k8s/base/pvc.yaml
+kubectl apply -f e2e/k8s/base/deployment.yaml
 ```
 
 Check it came up:
@@ -84,14 +84,14 @@ Build and push the commit's image, pin its tag in the manifest, commit that, the
 TAG=$(git rev-parse --short HEAD)
 docker build -t rg.fr-par.scw.cloud/split/split-telegram-bot:$TAG .
 docker push rg.fr-par.scw.cloud/split/split-telegram-bot:$TAG
-sed -i '' "s|split-telegram-bot:.*$|split-telegram-bot:$TAG|" k8s/base/deployment.yaml
-kubectl apply -f k8s/base/deployment.yaml
+sed -i '' "s|split-telegram-bot:.*$|split-telegram-bot:$TAG|" e2e/k8s/base/deployment.yaml
+kubectl apply -f e2e/k8s/base/deployment.yaml
 ```
 
 The manifest then always names the image that's running. Don't use `kubectl set image`
 on its own: the next `apply` would put the manifest's older tag back.
 
-The `Recreate` strategy in `k8s/base/deployment.yaml` is required, not incidental:
+The `Recreate` strategy in `e2e/k8s/base/deployment.yaml` is required, not incidental:
 the bot long-polls Telegram for updates, and two replicas polling at once
 would race for the same updates. Never scale this deployment beyond 1
 replica or switch it to `RollingUpdate`.
@@ -109,7 +109,7 @@ kubectl -n split debug -it "$POD" --image=busybox --target=split-telegram-bot --
 ```
 
 Measure the bot's resident memory, for sizing `resources` in
-`k8s/base/deployment.yaml`:
+`e2e/k8s/base/deployment.yaml`:
 
 ```bash
 POD=$(kubectl -n split get pod -l app=split-telegram-bot -o name | head -1)

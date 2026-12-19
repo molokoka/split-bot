@@ -54,6 +54,19 @@ class RunNamespaceSpec :
             fun lines() = runner.commandLines()
         }
 
+        include(
+            smokeEnvironmentContract {
+                val world = World().apply { namespace.start() }
+                ContractWorld(
+                    world.namespace,
+                    world.control,
+                    world.runner,
+                    world.logged,
+                    dbExec = "$KUBE -n $NS exec deployment/split-telegram-bot -c sqlite --",
+                )
+            },
+        )
+
         "a start applies the overlay, starts fake then bot, port-forwards and waits for polling" {
             val world = World()
 
@@ -83,7 +96,7 @@ class RunNamespaceSpec :
                 kind: Kustomization
                 namespace: $NS
                 resources:
-                  - ../../../../../k8s/overlays/e2e
+                  - ../../../../k8s/overlays/e2e
                 labels:
                   - pairs:
                       app.kubernetes.io/part-of: split-e2e
@@ -151,11 +164,11 @@ class RunNamespaceSpec :
         "a port-forward that has exited since the start is reported, naming it" {
             val world = World()
             world.namespace.start()
-            world.namespace.checkPortForwardAlive()
+            world.namespace.checkAlive()
 
             world.runner.processesAlive = false
 
-            val error = shouldThrow<IllegalStateException> { world.namespace.checkPortForwardAlive() }
+            val error = shouldThrow<IllegalStateException> { world.namespace.checkAlive() }
             error.message shouldBe "kubectl port-forward to fake-telegram exited"
         }
 

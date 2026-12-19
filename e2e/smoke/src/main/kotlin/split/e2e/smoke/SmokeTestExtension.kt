@@ -8,22 +8,22 @@ import java.time.Instant
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-// Prints the bot's and the fake's logs since a failed test started; honoured by K8sIntegrationTestExtension.
+// Prints the bot's and the fake's logs since a failed test started; honoured by SmokeTestExtension.
 @Target(AnnotationTarget.CLASS)
-annotation class CaptureK8sLogs
+annotation class CaptureLogs
 
-class K8sIntegrationTestExtension(
-    private val run: () -> RunNamespace = { SmokeRun.namespace },
+class SmokeTestExtension(
+    private val environmentOf: () -> SmokeEnvironment = { SmokeRun.environment },
     private val resetDeadline: Duration = Deadlines.AWAIT,
     private val clock: () -> Instant = Instant::now,
 ) : TestCaseExtension {
-    val cluster: RunNamespace get() = run()
+    val environment: SmokeEnvironment get() = environmentOf()
 
     override suspend fun intercept(
         testCase: TestCase,
         execute: suspend (TestCase) -> TestResult,
     ): TestResult {
-        val captureLogs = testCase.spec::class.java.isAnnotationPresent(CaptureK8sLogs::class.java)
+        val captureLogs = testCase.spec::class.java.isAnnotationPresent(CaptureLogs::class.java)
         return aroundTest(captureLogs) { execute(testCase) }
     }
 
@@ -45,23 +45,23 @@ class K8sIntegrationTestExtension(
                 TestResult.Error(0.milliseconds, e)
             }
         if (captureLogs && result.isErrorOrFailure) {
-            val printFailure = runCatching { cluster.printLogs(since = started) }.exceptionOrNull()
+            val printFailure = runCatching { environment.printLogs(since = started) }.exceptionOrNull()
             if (printFailure != null) result = withCleanupError(result, printFailure)
         }
         return result
     }
 
     private suspend fun reset() {
-        cluster.checkPortForwardAlive()
+        environment.checkAlive()
         // A 409 means the bot is still mid-batch, so retrying it is also how we wait for every update to be confirmed.
-        waitUntil(resetDeadline, "fake-telegram to confirm every update", failFast = cluster::checkPortForwardAlive) {
-            cluster.control.reset()
+        waitUntil(resetDeadline, "fake-telegram to confirm every update", failFast = environment::checkAlive) {
+            environment.control.reset()
         }
-        cluster.botDatabase().reset()
+        environment.botDatabase().reset()
     }
 
     private suspend fun checkNoUnhandledCalls(result: TestResult): TestResult {
-        val unhandled = cluster.control.unhandled()
+        val unhandled = environment.control.unhandled()
         if (unhandled.isEmpty()) return result
         val calls = unhandled.joinToString("\n") { "  ${it.method} (${it.status}, ${it.reason}): ${it.body}" }
         val failure = AssertionError("The bot made calls fake-telegram does not handle:\n$calls")

@@ -118,7 +118,7 @@ class ClusterSpec :
             val sweep = lines.indexOfFirst { it.contains("delete namespace -l $PART_OF_LABEL") }
             val botBuild = lines.indexOf("docker build -t split-telegram-bot:e2e -f Dockerfile .")
             val fakeBuild = lines.indexOf("docker build -t split-fake-telegram:e2e -f e2e/fake-telegram/Dockerfile .")
-            val load = lines.indexOf("kind load docker-image $BOT_IMAGE $FAKE_IMAGE $DB_SIDECAR_IMAGE --name split-e2e")
+            val load = lines.indexOf("kind load docker-image $BOT_IMAGE $FAKE_IMAGE $DB_IMAGE --name split-e2e")
             (sweep >= 0 && botBuild > sweep && fakeBuild > sweep && load > botBuild && load > fakeBuild) shouldBe true
             lines shouldNotContain "kind create cluster --name split-e2e --kubeconfig ${kubeconfig.path}"
         }
@@ -129,9 +129,9 @@ class ClusterSpec :
             world.cluster.setUp()
 
             val lines = world.runner.commandLines()
-            val sidecarArgs = "-t $DB_SIDECAR_IMAGE -f $DB_SIDECAR_DOCKERFILE ${File(DB_SIDECAR_DOCKERFILE).parent}"
+            val sidecarArgs = "-t $DB_IMAGE -f $DB_DOCKERFILE ${File(DB_DOCKERFILE).parent}"
             val sidecarBuild = lines.indexOf("docker build $sidecarArgs")
-            val load = lines.indexOf("kind load docker-image $BOT_IMAGE $FAKE_IMAGE $DB_SIDECAR_IMAGE --name split-e2e")
+            val load = lines.indexOf("kind load docker-image $BOT_IMAGE $FAKE_IMAGE $DB_IMAGE --name split-e2e")
             (sidecarBuild >= 0 && load > sidecarBuild) shouldBe true
         }
 

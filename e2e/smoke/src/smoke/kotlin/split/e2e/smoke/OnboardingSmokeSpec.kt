@@ -13,15 +13,15 @@ private fun String.withSortedBullets(): String {
     return lines.joinToString("\n") { if (it.startsWith(BULLET)) bullets.next() else it }
 }
 
-@CaptureK8sLogs
+@CaptureLogs
 class OnboardingSmokeSpec :
     StringSpec({
-        val k8s = extension(K8sIntegrationTestExtension())
+        val smoke = extension(SmokeTestExtension())
 
-        val cluster by lazy { k8s.cluster }
+        val environment by lazy { smoke.environment }
 
         "a new group is welcomed and shows its commands" {
-            val chat = cluster.telegramChat(GROUP_ID).apply { cast(ALICE) }
+            val chat = environment.telegramChat(GROUP_ID).apply { cast(ALICE) }
 
             chat.botAddedBy("alice")
             chat.tap("alice", "📋 Commands")
@@ -105,8 +105,8 @@ class OnboardingSmokeSpec :
         }
 
         "members register in a DM and in the group" {
-            val dm = cluster.telegramDm(ALICE)
-            val chat = cluster.telegramChat(GROUP_ID).apply { cast(ALICE, BOBBY) }
+            val dm = environment.telegramDm(ALICE)
+            val chat = environment.telegramChat(GROUP_ID).apply { cast(ALICE, BOBBY) }
 
             dm.say("alice", "/start")
             dm.say("alice", "hi")
