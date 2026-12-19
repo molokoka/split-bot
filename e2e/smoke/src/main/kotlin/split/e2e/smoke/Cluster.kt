@@ -38,9 +38,7 @@ class Cluster(
         requiredTools.forEach { tool ->
             check(runner.run(listOf("which", tool)).succeeded) { "$tool not found, install it with brew install $tool" }
         }
-        check(runner.run(listOf("docker", "info")).succeeded) {
-            "Docker isn't running, start Docker Desktop or run `colima start`"
-        }
+        runner.requireDockerRunning()
         val clusters =
             runner
                 .runOrFail(listOf("kind", "get", "clusters"))
@@ -61,11 +59,11 @@ class Cluster(
     }
 
     fun buildAndLoadImages() {
-        println("Building $BOT_IMAGE, $FAKE_IMAGE and $DB_SIDECAR_IMAGE...")
+        println("Building $BOT_IMAGE, $FAKE_IMAGE and $DB_IMAGE...")
         dockerBuild(BOT_IMAGE, "Dockerfile")
         dockerBuild(FAKE_IMAGE, "e2e/fake-telegram/Dockerfile")
-        dockerBuild(DB_SIDECAR_IMAGE, DB_SIDECAR_DOCKERFILE, context = File(DB_SIDECAR_DOCKERFILE).parent)
-        val images = listOf(BOT_IMAGE, FAKE_IMAGE, DB_SIDECAR_IMAGE)
+        dockerBuild(DB_IMAGE, DB_DOCKERFILE, context = File(DB_DOCKERFILE).parent)
+        val images = listOf(BOT_IMAGE, FAKE_IMAGE, DB_IMAGE)
         runner.runOrFail(listOf("kind", "load", "docker-image") + images + listOf("--name", CLUSTER_NAME))
     }
 

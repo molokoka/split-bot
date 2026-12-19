@@ -11,18 +11,18 @@ private val repoRoot = File(System.getProperty("split.e2e.repoRoot") ?: error("s
 class ManifestsSpec :
     StringSpec({
         "production manifests carry no sqlite sidecar" {
-            val base = File(repoRoot, "k8s/base").listFiles().orEmpty().filter { it.extension == "yaml" }
+            val base = File(repoRoot, "e2e/k8s/base").listFiles().orEmpty().filter { it.extension == "yaml" }
             base.shouldNotBeEmpty()
 
             base.filter { it.readText().contains("sqlite", ignoreCase = true) }.shouldBeEmpty()
         }
 
         "the e2e overlay adds the sqlite sidecar on the bot's data volume" {
-            val overlay = File(repoRoot, "k8s/overlays/e2e/kustomization.yaml").readText()
+            val overlay = File(repoRoot, "e2e/k8s/overlays/e2e/kustomization.yaml").readText()
 
             overlay shouldContain "path: /spec/template/spec/containers/-"
             overlay shouldContain "name: sqlite"
-            overlay shouldContain "image: $DB_SIDECAR_IMAGE"
+            overlay shouldContain "image: $DB_IMAGE"
             overlay shouldContain "mountPath: /data"
         }
     })

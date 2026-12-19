@@ -47,11 +47,31 @@ Use `check`, not `test`: `./gradlew test` skips the smoke module's unit tests.
 ./gradlew :e2e:smoke:test
 ```
 
-Builds the production image and deploys it with the production manifests in `k8s/base` (through the test overlay in `k8s/overlays/e2e`) to a local [kind](https://kind.sigs.k8s.io) cluster named `split-e2e`, next to a fake Telegram server (`e2e/fake-telegram`), then talks Telegram to the bot. The run deploys one namespace and resets the bot's database (through a `sqlite` sidecar the overlay adds, `e2e/sqlite-sidecar`) and the fake's chats before each test. Needs `kind`, `docker` and `kubectl` on `PATH` and Docker running.
+Builds the production image and deploys it with the production manifests in `e2e/k8s/base` (through the test overlay in `e2e/k8s/overlays/e2e`) to a local [kind](https://kind.sigs.k8s.io) cluster named `split-e2e`, next to a fake Telegram server (`e2e/fake-telegram`), then talks Telegram to the bot. The run deploys one namespace and resets the bot's database (through a `sqlite` sidecar the overlay adds, `e2e/sqlite-sidecar`) and the fake's chats before each test. Needs `kind`, `docker` and `kubectl` on `PATH` and Docker running.
 
 The cluster is reused if it already exists, and deleted at the end only if the run created it; set `E2E_KEEP_CLUSTER` to any value to keep it (even `0` or `false` keep it). Its kubeconfig is written to `e2e/smoke/build/kind-split-e2e.kubeconfig`, so your own kubeconfig and current context are left alone. A plain `./gradlew test` or `./gradlew check` never runs the smoke tests.
 
 Don't run two smoke runs at once, even from different worktrees: they share the `split-e2e` cluster and the `:e2e` image tags, and each run deletes the namespaces it finds left over from earlier runs, so a second run breaks the first.
+
+### Smoke tests under Docker Compose
+
+```bash
+./gradlew :e2e:smoke:composeTest
+```
+
+Runs the same smoke specs as `:e2e:smoke:test`, against `e2e/compose/compose.yaml` instead of kind: the bot built natively from the root `Dockerfile`, the fake Telegram server, and a `sqlite` service (`e2e/sqlite-sidecar`) on the bot's volume, through which the run resets the bot's database before each test. The run uses its own Compose project `split-e2e-compose` and image tag `split-telegram-bot:e2e-compose`, so it never touches the kind suite's state, and it starts and ends with `docker compose down -v`. Needs Docker running with the `docker compose` plugin. Like the kind suite, `./gradlew check` and `./gradlew build` never run it.
+
+Each task picks its runtime through the system property `split.e2e.target` (`kind` or `compose`); a spec run from the IDE needs it set too.
+
+### The amd64 image for the VPS
+
+The Dockerfile's build stage runs natively on the build host and cross-compiles for the target platform, so on an arm64 Mac this builds the VPS's linux/amd64 image without emulation:
+
+```bash
+docker buildx build --platform linux/amd64 -t split-telegram-bot:amd64 --load .
+```
+
+Only `linux/amd64` and `linux/arm64` are supported; any other platform fails before compiling. The Dockerfile needs BuildKit (Docker Desktop, or `docker-buildx` on Colima): the legacy builder can't parse its `FROM --platform=$BUILDPLATFORM`.
 
 ## Running as a live/test bot
 

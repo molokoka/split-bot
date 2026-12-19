@@ -4,8 +4,6 @@ import java.io.File
 import java.time.Instant
 import kotlin.time.Duration
 
-const val BOT_DEPLOYMENT = "split-telegram-bot"
-const val FAKE_DEPLOYMENT = "fake-telegram"
 const val FAKE_PORT = 8081
 
 class RunNamespace(
@@ -15,20 +13,20 @@ class RunNamespace(
     private val controlFor: (port: Int) -> ControlClient = { ControlClient("http://localhost:$it") },
     private val log: (String) -> Unit = ::println,
     private val pollingDeadline: Duration = Deadlines.BOT_POLLING,
-) {
+) : SmokeEnvironment {
     val name = "$CLUSTER_NAME-$runId"
     private var portForward: RunningProcess? = null
     private var controlClient: ControlClient? = null
 
-    val control: ControlClient get() = controlClient ?: error("The run namespace $name has not started.")
+    override val control: ControlClient get() = controlClient ?: error("The run namespace $name has not started.")
 
     suspend fun start() {
         try {
             kubectl.apply(writeKustomization(repoRoot, name))
-            kubectl.rolloutStatus(name, FAKE_DEPLOYMENT)
-            kubectl.scale(name, BOT_DEPLOYMENT, 1)
-            kubectl.rolloutStatus(name, BOT_DEPLOYMENT)
-            val forward = kubectl.portForward(name, FAKE_DEPLOYMENT, FAKE_PORT)
+            kubectl.rolloutStatus(name, FAKE_SERVICE)
+            kubectl.scale(name, BOT_SERVICE, 1)
+            kubectl.rolloutStatus(name, BOT_SERVICE)
+            val forward = kubectl.portForward(name, FAKE_SERVICE, FAKE_PORT)
             portForward = forward.process
             controlClient = controlFor(forward.localPort)
             waitForBotPolling()
@@ -42,26 +40,22 @@ class RunNamespace(
         }
     }
 
-    suspend fun restartBot() {
-        kubectl.rolloutRestart(name, BOT_DEPLOYMENT)
-        kubectl.rolloutStatus(name, BOT_DEPLOYMENT)
+    override suspend fun restartBot() {
+        kubectl.rolloutRestart(name, BOT_SERVICE)
+        kubectl.rolloutStatus(name, BOT_SERVICE)
         // The Recreate strategy has stopped the old pod by now, so whoever polls after the reset is the new one.
         control.resetHealth()
         waitForBotPolling()
     }
 
-    fun checkPortForwardAlive() {
+    override fun checkAlive() {
         check(portForward?.isAlive != false) { "kubectl port-forward to fake-telegram exited" }
     }
 
-    fun telegramChat(chatId: Long): TelegramChat = TelegramChat(control, chatId)
+    override fun botDatabase(): BotDatabase = BotDatabase { kubectl.exec(name, BOT_SERVICE, DB_CONTAINER, it) }
 
-    fun telegramDm(persona: Persona): TelegramChat = TelegramChat.dm(control, persona)
-
-    fun botDatabase(): BotDatabase = BotDatabase(kubectl, name)
-
-    fun printLogs(since: Instant? = null) {
-        listOf(BOT_DEPLOYMENT, FAKE_DEPLOYMENT).forEach { deployment ->
+    override fun printLogs(since: Instant?) {
+        listOf(BOT_SERVICE, FAKE_SERVICE).forEach { deployment ->
             log("----- logs of $deployment in $name -----\n${kubectl.logs(name, deployment, since)}")
         }
     }
@@ -79,7 +73,7 @@ class RunNamespace(
         waitUntil(
             pollingDeadline,
             "the bot to poll fake-telegram",
-            failFast = ::checkPortForwardAlive,
+            failFast = ::checkAlive,
         ) { control.health().botPolling }
     }
 }
@@ -95,7 +89,7 @@ private fun writeKustomization(
         |kind: Kustomization
         |namespace: $namespace
         |resources:
-        |  - ${File(repoRoot, "k8s/overlays/e2e").relativeTo(dir).path}
+        |  - ${File(repoRoot, "e2e/k8s/overlays/e2e").relativeTo(dir).path}
         |labels:
         |  - pairs:
         |      ${PART_OF_LABEL.replace("=", ": ")}

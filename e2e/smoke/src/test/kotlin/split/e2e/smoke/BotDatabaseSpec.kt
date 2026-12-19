@@ -16,7 +16,8 @@ private const val EXEC =
 
 private fun database(respond: (List<String>) -> CommandResult = { ok() }): Pair<BotDatabase, RecordingCommandRunner> {
     val runner = RecordingCommandRunner(respond = respond)
-    return BotDatabase(Kubectl(runner, File("/kubeconfig")), "ns") to runner
+    val kubectl = Kubectl(runner, File("/kubeconfig"))
+    return BotDatabase { kubectl.exec("ns", BOT_SERVICE, DB_CONTAINER, it) } to runner
 }
 
 class BotDatabaseSpec :

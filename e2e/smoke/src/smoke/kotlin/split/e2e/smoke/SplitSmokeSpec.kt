@@ -10,15 +10,15 @@ import kotlinx.coroutines.coroutineScope
 private const val GROUP_ID = -100L
 private const val SPLITS_EACH = 10
 
-@CaptureK8sLogs
+@CaptureLogs
 class SplitSmokeSpec :
     StringSpec({
-        val k8s = extension(K8sIntegrationTestExtension())
+        val smoke = extension(SmokeTestExtension())
         val afterTestHooks = mutableListOf<suspend () -> Unit>()
 
-        val cluster by lazy { k8s.cluster }
-        val chat by lazy { cluster.telegramChat(GROUP_ID) }
-        val db by lazy { cluster.botDatabase() }
+        val environment by lazy { smoke.environment }
+        val chat by lazy { environment.telegramChat(GROUP_ID) }
+        val db by lazy { environment.botDatabase() }
 
         afterTest {
             coroutineScope { afterTestHooks.map { async { it() } }.awaitAll() }
@@ -74,7 +74,7 @@ class SplitSmokeSpec :
             chat.say("alice", "/split 90 dinner @bobby")
             chat.tap("alice", "Equal")
 
-            cluster.restartBot()
+            environment.restartBot()
             chat.say("alice", "/balance")
 
             chat.rendered() shouldBe
