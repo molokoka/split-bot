@@ -8,16 +8,12 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.string.shouldStartWith
 import kotlinx.serialization.json.JsonPrimitive
-import java.io.File
 
-private const val EXEC =
-    "kubectl --kubeconfig /kubeconfig --context kind-split-e2e " +
-        "-n ns exec deployment/split-telegram-bot -c sqlite --"
+private const val EXEC = "exec -T sqlite"
 
 private fun database(respond: (List<String>) -> CommandResult = { ok() }): Pair<BotDatabase, RecordingCommandRunner> {
     val runner = RecordingCommandRunner(respond = respond)
-    val kubectl = Kubectl(runner, File("/kubeconfig"))
-    return BotDatabase { kubectl.exec("ns", BOT_SERVICE, DB_CONTAINER, it) } to runner
+    return BotDatabase { runner.runOrFail(listOf("exec", "-T", DB_CONTAINER) + it).stdout } to runner
 }
 
 class BotDatabaseSpec :
@@ -69,7 +65,7 @@ class BotDatabaseSpec :
 
             val error = shouldThrow<CommandFailed> { db.reset() }
 
-            error.message shouldContain "-c sqlite"
+            error.message shouldContain "exec -T sqlite"
             error.message shouldContain "container not found"
         }
     })

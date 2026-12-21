@@ -13,7 +13,6 @@ class FakeEnvironment(
 ) : SmokeEnvironment {
     val runner =
         RecordingCommandRunner { command -> ok(if (command.first() == "logs") "logs of ${command.last()}" else "") }
-    var alive = true
 
     override val control: ControlClient = fake.client
 
@@ -29,9 +28,5 @@ class FakeEnvironment(
         listOf(BOT_SERVICE, FAKE_SERVICE).forEach { service ->
             log(runner.runOrFail(listOf("logs", "--since", since.toString(), service)).stdout)
         }
-    }
-
-    override fun checkAlive() {
-        check(alive) { "the fake environment is down" }
     }
 }

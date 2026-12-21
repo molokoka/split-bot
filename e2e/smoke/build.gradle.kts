@@ -12,7 +12,7 @@ repositories {
 val kotestVersion = "5.9.1"
 val ktorVersion = "3.5.2"
 
-// src/smoke holds the smoke suite, which runs on kind as `test` and on Compose as `composeTest`; src/test holds the unit tests.
+// src/smoke holds the smoke suite, which `test` runs against Docker Compose; src/test holds the unit tests.
 val smokeSourceSet =
     sourceSets.create("smoke") {
         compileClasspath += sourceSets.main.get().output
@@ -32,12 +32,14 @@ dependencies {
     testImplementation("io.kotest:kotest-assertions-core:$kotestVersion")
     testImplementation("io.kotest:kotest-property:$kotestVersion")
     testImplementation("io.ktor:ktor-client-mock:$ktorVersion")
+    testImplementation("org.snakeyaml:snakeyaml-engine:2.7")
 
     "smokeImplementation"("io.kotest:kotest-runner-junit5:$kotestVersion")
     "smokeImplementation"("io.kotest:kotest-assertions-core:$kotestVersion")
 }
 
-fun Test.runsSmokeSuiteOn(target: String) {
+tasks.test {
+    description = "Runs the smoke suite against the bot under Docker Compose."
     testClassesDirs = smokeSourceSet.output.classesDirs
     classpath = smokeSourceSet.runtimeClasspath
     useJUnitPlatform()
@@ -48,25 +50,13 @@ fun Test.runsSmokeSuiteOn(target: String) {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
     systemProperty("split.e2e.repoRoot", rootDir.absolutePath)
-    systemProperty("split.e2e.target", target)
     // The fake's image only copies its installed app, so it must be built first; the bot's image compiles itself.
     dependsOn(":e2e:fake-telegram:installDist")
 }
 
-tasks.test {
-    description = "Runs the smoke suite against a local kind cluster."
-    runsSmokeSuiteOn("kind")
-}
-
-tasks.register<Test>("composeTest") {
-    description = "Runs the smoke suite against the bot under Docker Compose."
-    group = "verification"
-    runsSmokeSuiteOn("compose")
-}
-
 val unitTest =
     tasks.register<Test>("unitTest") {
-        description = "Runs the smoke module's unit tests, without a cluster."
+        description = "Runs the smoke module's unit tests, without Docker."
         group = "verification"
         testClassesDirs =
             sourceSets.test
@@ -75,7 +65,10 @@ val unitTest =
         classpath = sourceSets.test.get().runtimeClasspath
         useJUnitPlatform()
         systemProperty("split.e2e.repoRoot", rootDir.absolutePath)
-        // The smoke suite only runs against kind or Compose, so compile it here or a broken spec waits for the next run.
+        // DeployComposeSpec and CloudInitSpec read these files, so a change to them must rerun the tests.
+        inputs.dir(rootProject.file("deploy")).withPropertyName("deployFiles")
+        inputs.file(rootProject.file(".gitignore")).withPropertyName("gitignore")
+        // The smoke suite only runs under Docker, so compile it here or a broken spec waits for the next run.
         dependsOn(tasks.named("ktlintCheck"), tasks.named("detekt"), tasks.named(smokeSourceSet.classesTaskName))
     }
 

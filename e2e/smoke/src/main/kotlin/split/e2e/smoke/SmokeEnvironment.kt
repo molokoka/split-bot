@@ -2,9 +2,10 @@ package split.e2e.smoke
 
 import java.time.Instant
 
-// Workload names shared by the kind manifests and the Compose file.
+// Service names and the fake's port in e2e/compose/compose.yaml.
 const val BOT_SERVICE = "split-telegram-bot"
 const val FAKE_SERVICE = "fake-telegram"
+const val FAKE_PORT = 8081
 
 interface SmokeEnvironment {
     val control: ControlClient
@@ -18,7 +19,4 @@ interface SmokeEnvironment {
     suspend fun restartBot()
 
     fun printLogs(since: Instant? = null)
-
-    // Fails fast when the runtime's link to the fake has dropped, e.g. kind's port-forward.
-    fun checkAlive()
 }

@@ -1,0 +1,103 @@
+#cloud-config
+
+ssh_pwauth: false
+
+apt:
+  sources:
+    docker.list:
+      source: deb [arch=amd64 signed-by=$KEY_FILE] https://download.docker.com/linux/ubuntu $RELEASE stable
+      keyid: 9DC858229FC7DD38854AE2D88D81803C0EBFCD88
+
+package_update: true
+packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-compose-plugin
+  - sqlite3
+  - unattended-upgrades
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/10-split.conf
+    content: |
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin prohibit-password
+
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+
+  - path: /etc/apt/apt.conf.d/52split-unattended-upgrades
+    content: |
+      Unattended-Upgrade::Automatic-Reboot "false";
+
+  - path: /usr/local/sbin/split-data-volume
+    permissions: "0755"
+    content: |
+      #!/bin/bash
+      set -u
+
+      label=split-data
+      mnt="${SPLIT_DATA_MOUNT:-/mnt/split-data}"
+      fstab="${SPLIT_FSTAB:-/etc/fstab}"
+
+      log() { echo "split-data-volume: $*"; }
+
+      grep -q "^LABEL=$label " "$fstab" || echo "LABEL=$label $mnt ext4 defaults,nofail,x-systemd.before=docker.service 0 2" >> "$fstab"
+      mkdir -p "$mnt"
+
+      root_source="$(findmnt -no SOURCE /)"
+      root_disk="$(lsblk -no PKNAME "$root_source")"
+      if [ -z "$root_disk" ]; then
+        log "cannot tell the root disk of $root_source: not formatting or mounting any volume"
+        exit 0
+      fi
+      volume=""
+      while read -r name type; do
+        if [ "$type" = disk ] && [ "${name##*/}" != "$root_disk" ]; then
+          volume="$name"
+          break
+        fi
+      done < <(lsblk -dnpo NAME,TYPE)
+
+      if [ -z "$volume" ]; then
+        log "no data volume attached: nothing mounted, no data folder, so Compose will not start the bot"
+        exit 0
+      fi
+
+      blkid -p "$volume" > /dev/null
+      probe=$?
+      if [ "$probe" -eq 2 ]; then
+        if ! cmp -s -n 1048576 "$volume" /dev/zero; then
+          log "blkid finds no filesystem on $volume, but its first MiB is not zeros: not formatting or mounting it"
+          exit 0
+        fi
+        log "$volume is blank: formatting it as ext4 labelled $label"
+        mkfs.ext4 -L "$label" "$volume" || exit 1
+      elif [ "$probe" -ne 0 ]; then
+        log "blkid could not read $volume (exit $probe): not formatting or mounting it"
+        exit 0
+      else
+        fs_type="$(blkid -p -o value -s TYPE "$volume")"
+        fs_label="$(blkid -p -o value -s LABEL "$volume")"
+        partition_table="$(blkid -p -o value -s PTTYPE "$volume")"
+        if [ "$fs_type" != ext4 ] || [ "$fs_label" != "$label" ]; then
+          log "$volume holds ${fs_type:-a ${partition_table:-unknown} partition table} labelled '$fs_label', not ext4 '$label': not formatting or mounting it"
+          exit 0
+        fi
+      fi
+
+      mountpoint -q "$mnt" || mount "$mnt"
+      if mountpoint -q "$mnt"; then
+        mkdir -p "$mnt/bot"
+        log "$volume mounted on $mnt, data folder $mnt/bot ready"
+      else
+        log "$volume did not mount on $mnt: no data folder, so Compose will not start the bot"
+      fi
+
+runcmd:
+  - /usr/local/sbin/split-data-volume
+  - systemctl enable --now docker
+  - systemctl restart ssh

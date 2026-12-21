@@ -15,7 +15,7 @@ class ProjectConfig : AbstractProjectConfig() {
                     context: ProjectContext,
                     callback: suspend (ProjectContext) -> Unit,
                 ) {
-                    SmokeRun.target.around { callback(context) }
+                    SmokeRun.compose.around { callback(context) }
                 }
             },
         )

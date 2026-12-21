@@ -48,8 +48,6 @@ class ComposeStack(
         log("----- logs of $BOT_SERVICE and $FAKE_SERVICE in $COMPOSE_PROJECT -----\n$logs")
     }
 
-    override fun checkAlive() = Unit
-
     fun down() {
         try {
             controlClient?.close()

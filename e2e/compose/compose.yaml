@@ -1,5 +1,5 @@
 # The bot, built natively, next to fake-telegram and a sqlite service on its volume, for
-# `./gradlew :e2e:smoke:composeTest` (e2e/smoke ComposeStack).
+# `./gradlew :e2e:smoke:test` (e2e/smoke ComposeStack).
 name: split-e2e-compose
 
 services:

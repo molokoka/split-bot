@@ -100,9 +100,9 @@ sidesteps that and exercises the exact path production uses. The
 
 ## Deployment
 
-See `scaleway-kubernetes-deployment-design.md` for the current target —
-back up the SQLite file with `sqlite3 <path> ".backup <dest>"`, not a raw
-file copy, so a backup never captures a mid-write state.
+See `vps-deployment-design.md` for the current target, where a nightly
+service backs up the SQLite file with `sqlite3 <path> ".backup <dest>"`,
+not a raw file copy, so a backup never captures a mid-write state.
 
 ## Out of scope for this spec
 

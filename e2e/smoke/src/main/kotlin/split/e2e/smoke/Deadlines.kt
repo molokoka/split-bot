@@ -9,19 +9,10 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 object Deadlines {
-    val CLUSTER_API: Duration = 60.seconds
-    val ROLLOUT: Duration = 180.seconds
     val BOT_POLLING: Duration = 120.seconds
     val AWAIT: Duration = 15.seconds
-    val PORT_FORWARD: Duration = 30.seconds
     val COMMAND: Duration = 10.minutes
-    val KUBECTL_REQUEST: Duration = 10.seconds
 }
-
-class Wait(
-    val deadline: Duration,
-    val pollInterval: Duration,
-)
 
 class DeadlineExceeded(
     message: String,
@@ -32,13 +23,11 @@ suspend fun waitUntil(
     deadline: Duration,
     what: String,
     pollInterval: Duration = 250.milliseconds,
-    failFast: () -> Unit = {},
     condition: suspend () -> Boolean,
 ) {
     val start = TimeSource.Monotonic.markNow()
     var lastError: Throwable? = null
     while (true) {
-        failFast()
         val holds =
             try {
                 condition()

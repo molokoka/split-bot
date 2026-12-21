@@ -64,7 +64,7 @@ class FakeControl(
             }
         }
 
-    // A fresh client each time, so closing one (as RunNamespace does) leaves the fake usable.
+    // A fresh client each time, so closing one (as ComposeStack.down does) leaves the fake usable.
     val client: ControlClient get() = ControlClient("http://fake", HttpClient(engine))
 }
 
