@@ -1,4 +1,4 @@
-// A Test task, so `test --tests ...` still works, that runs the smoke module's unit tests but not its cluster suite.
+// A Test task, so `test --tests ...` still works, that runs the smoke module's unit tests but not its Docker smoke suite.
 tasks.register<Test>("test") {
     testClassesDirs = files()
     classpath = files()

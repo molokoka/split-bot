@@ -31,8 +31,8 @@ in a private chat with it, never arbitrary group chatter. Every member
 learns their Telegram user ID to the bot by running `/start` (or any other
 command) at least once — see "Identity resolution" below.
 
-**Deployment**: see `scaleway-kubernetes-deployment-design.md` (the current
-target; this spec predates that decision).
+**Deployment**: see `vps-deployment-design.md` (the current target; this
+spec predates that decision).
 
 ## Data model
 

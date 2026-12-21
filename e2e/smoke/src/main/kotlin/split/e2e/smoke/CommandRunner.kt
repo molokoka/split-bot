@@ -1,7 +1,6 @@
 package split.e2e.smoke
 
 import java.io.File
-import kotlin.time.Duration
 
 data class CommandResult(
     val exitCode: Int,
@@ -11,22 +10,11 @@ data class CommandResult(
     val succeeded: Boolean get() = exitCode == 0
 }
 
-interface RunningProcess {
-    val isAlive: Boolean
-
-    // Null once the output has ended, or when no line arrives within the timeout.
-    fun nextOutputLine(timeout: Duration): String?
-
-    fun stop()
-}
-
 interface CommandRunner {
     fun run(
         command: List<String>,
         workingDir: File? = null,
     ): CommandResult
-
-    fun start(command: List<String>): RunningProcess
 }
 
 class CommandFailed(

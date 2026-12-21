@@ -118,18 +118,6 @@ class SmokeTestExtensionSpec :
             world.events.shouldBeEmpty()
         }
 
-        "an environment that is down fails the test without running it" {
-            val world = World()
-            world.environment.alive = false
-
-            val result = world.runTest()
-
-            result.shouldBeInstanceOf<TestResult.Error>()
-            result.cause.message shouldBe "the fake environment is down"
-            world.events.shouldBeEmpty()
-            world.control.paths.shouldBeEmpty()
-        }
-
         "a failed unhandled check fails the test with its error" {
             val world = World(FakeControl(unhandledStatus = HttpStatusCode.InternalServerError))
 

@@ -1,0 +1,48 @@
+name: split
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+# The data folder exists only on the mounted volume, so without the volume Compose refuses to start.
+x-data: &data
+  type: bind
+  source: /mnt/split-data/bot
+  target: /data
+  bind:
+    create_host_path: false
+
+services:
+  split-telegram-bot:
+    image: rg.fr-par.scw.cloud/split/split-telegram-bot:24e1fea
+    env_file: .env
+    environment:
+      SPLIT_DB_PATH: /data/split.db
+      TELEGRAM_BOT_USERNAME: EvenSplitBot
+    volumes:
+      - *data
+    mem_limit: 32m
+    cpus: 0.25
+    restart: unless-stopped
+    logging: *logging
+
+  backup:
+    image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        apk add --no-cache sqlite &&
+        echo '0 3 * * * sh /usr/local/bin/backup.sh > /proc/1/fd/1 2>&1' | crontab - &&
+        exec crond -f -l 8
+    volumes:
+      - *data
+      - type: bind
+        source: ./backup.sh
+        target: /usr/local/bin/backup.sh
+        read_only: true
+        bind:
+          create_host_path: false
+    restart: unless-stopped
+    logging: *logging

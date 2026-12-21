@@ -52,9 +52,8 @@ class SmokeTestExtension(
     }
 
     private suspend fun reset() {
-        environment.checkAlive()
         // A 409 means the bot is still mid-batch, so retrying it is also how we wait for every update to be confirmed.
-        waitUntil(resetDeadline, "fake-telegram to confirm every update", failFast = environment::checkAlive) {
+        waitUntil(resetDeadline, "fake-telegram to confirm every update") {
             environment.control.reset()
         }
         environment.botDatabase().reset()

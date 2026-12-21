@@ -7,8 +7,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 
 // Every sqlite name lives here, the one file SourceRulesSpec lets mention it.
-const val DB_IMAGE = "split-sqlite-sidecar:e2e"
-const val DB_DOCKERFILE = "e2e/sqlite-sidecar/Dockerfile"
 const val DB_CONTAINER = "sqlite"
 private const val DB_PATH = "/data/split.db"
 private const val BUSY_TIMEOUT = ".timeout 5000"

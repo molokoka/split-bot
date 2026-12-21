@@ -12,10 +12,10 @@ class DeadlinesSpec :
         "a timeout carries the condition's last error as its cause" {
             val error =
                 shouldThrow<DeadlineExceeded> {
-                    waitUntil(50.milliseconds, "the port-forward", 10.milliseconds) { error("connection refused") }
+                    waitUntil(50.milliseconds, "the fake's port", 10.milliseconds) { error("connection refused") }
                 }
 
-            error.message shouldContain "the port-forward"
+            error.message shouldContain "the fake's port"
             error.cause?.message shouldBe "connection refused"
         }
 
