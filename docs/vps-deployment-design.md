@@ -39,6 +39,13 @@ on an attached block volume and nightly backups.
 
 `deploy/README.md` walks through provisioning, deploys, the rehearsal with a test bot, and restoring a backup.
 
+## Observability
+
+A Grafana Alloy service in the same Compose project sends a short allowlist of host (node exporter) and container
+(cAdvisor) metrics, and the project's container logs, to Scaleway Cockpit data sources `split-vps-metrics` and
+`split-vps-logs`, with a write-only token kept in `/opt/split/.env.cockpit`. Cockpit bills per sample, so
+`config.alloy` keeps only what `deploy/dashboard.json` uses, scraped once a minute.
+
 ## Testing
 
 `./gradlew check` runs `DeployComposeSpec` and `CloudInitSpec` (the deploy files' invariants), and `bats deploy/test`
@@ -56,5 +63,5 @@ move, and the one-time cutover script (`deploy/migrate.sh`) once the VPS had run
 
 - CI/CD image build and push.
 - Managed secrets (Scaleway Secret Manager).
-- Metrics, alerting and log shipping.
+- Alerting.
 - High availability, and backups off the volume.

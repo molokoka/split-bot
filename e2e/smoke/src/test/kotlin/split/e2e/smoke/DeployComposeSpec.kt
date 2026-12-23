@@ -22,6 +22,7 @@ private const val DATA_FOLDER = "/mnt/split-data/bot"
 private fun deployServices(workDir: File): Map<String, JsonObject> {
     File(repoRoot, "deploy/compose.yaml").copyTo(File(workDir, "compose.yaml"))
     File(workDir, ".env").writeText("TELEGRAM_BOT_TOKEN=dummy\n")
+    File(workDir, ".env.cockpit").writeText("COCKPIT_TOKEN=dummy\n")
     val result =
         ProcessCommandRunner().runOrFail(
             listOf("docker", "compose", "-f", File(workDir, "compose.yaml").path, "config", "--format", "json"),
@@ -75,7 +76,9 @@ class DeployComposeSpec :
         "data bound without creating the host path" {
             val services = deployServices(tempdir())
 
-            services.forEach { (name, service) ->
+            val withData = services.filterValues { it.dataMounts().isNotEmpty() }
+            withData.keys shouldBe setOf("split-telegram-bot", "backup")
+            withData.forEach { (name, service) ->
                 withClue(name) {
                     val mount = service.dataMounts().single()
                     mount.text("type") shouldBe "bind"
@@ -100,6 +103,20 @@ class DeployComposeSpec :
                     options.keys shouldContain "max-file"
                 }
             }
+        }
+
+        "alloy reads the host read-only and gets its token from an ignored env file" {
+            val alloy = deployServices(tempdir()).getValue("alloy")
+
+            alloy["volumes"]!!
+                .jsonArray
+                .map(JsonElement::jsonObject)
+                .filter { it.text("type") == "bind" }
+                .forEach { mount -> withClue(mount.text("source")) { mount.text("read_only") shouldBe "true" } }
+            alloy.getValue("environment").jsonObject.text("COCKPIT_TOKEN") shouldBe "dummy"
+            val ignored =
+                ProcessCommandRunner().run(listOf("git", "check-ignore", "deploy/.env.cockpit"), workingDir = repoRoot)
+            ignored.exitCode shouldBe 0
         }
 
         "the deploy env file is never committed" {

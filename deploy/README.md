@@ -5,10 +5,13 @@ volume attached to the instance, and a nightly backup service keeps the newest 7
 
 | File | What it is |
 |------|------------|
-| `compose.yaml` | The bot (one service, image pinned to a commit SHA) and the `backup` service. |
+| `compose.yaml` | The bot (one service, image pinned to a commit SHA), the `backup` service and the `alloy` collector. |
 | `backup.sh` | The nightly backup that the `backup` service runs at 03:00 UTC. |
 | `cloud-init.yaml` | The instance's user data: Docker, key-only SSH, security updates, and the volume. |
+| `config.alloy` | What `alloy` collects and where it sends it: a short list of host and container metrics, and the containers' logs, to Cockpit. |
+| `dashboard.json` | The "Split VPS" Grafana dashboard, imported by hand into Cockpit (see [Observability](#observability)). |
 | `.env` | The bot token. It exists only on the VPS, in `/opt/split/.env`, and git ignores it. |
+| `.env.cockpit` | Alloy's Cockpit token. It exists only on the VPS, in `/opt/split/.env.cockpit`, and git ignores it. |
 
 On the VPS, the volume is mounted on `/mnt/split-data` by its label `split-data`. The bot's data folder is
 `/mnt/split-data/bot`, mounted as `/data` in both containers: `split.db` and `backups/` are in it. Compose
@@ -116,14 +119,15 @@ Then set that tag on the bot's `image:` line in `deploy/compose.yaml`.
 
 ```bash
 ssh $VPS mkdir -p /opt/split
-scp deploy/compose.yaml deploy/backup.sh $VPS:/opt/split/
+scp deploy/compose.yaml deploy/backup.sh deploy/config.alloy $VPS:/opt/split/
 ssh $VPS 'install -m 600 /dev/null /opt/split/.env'
 ssh $VPS   # then write TELEGRAM_BOT_TOKEN=<token> into /opt/split/.env
 ssh $VPS 'cd /opt/split && docker compose pull && docker compose up -d'
 ssh $VPS 'cd /opt/split && docker compose logs -f split-telegram-bot'
 ```
 
-The log shows `Bot started, polling for updates...`. Both services restart on their own after a crash or a
+Create `/opt/split/.env.cockpit` first (see [Observability](#observability)), or `docker compose up` refuses to
+start. The log shows `Bot started, polling for updates...`. All services restart on their own after a crash or a
 reboot (`restart: unless-stopped`); their logs rotate at 3 files of 10 MB.
 
 To redeploy, build and push a new tag (step 6), copy the changed `compose.yaml`, and run
@@ -140,6 +144,36 @@ Before the real bot moves, run the whole setup with a second bot from BotFather:
    `ls /mnt/split-data/bot/backups`.
 4. `docker compose down`, and remove the test data:
    `rm -rf /mnt/split-data/bot/split.db /mnt/split-data/bot/split.db-wal /mnt/split-data/bot/split.db-shm /mnt/split-data/bot/backups`.
+
+## Observability
+
+`alloy` sends metrics and logs to Scaleway Cockpit, where they show in the project's Grafana
+(`scw cockpit grafana get` prints its address; sign in with your Scaleway account). It keeps only the ~40 series the
+dashboard uses, once a minute, which is about 1.8 million samples a month (well under €1 at Cockpit's €0.15 per
+million). Logs are a few MB a month. Metrics are kept 31 days, logs 7.
+
+Cockpit's data sources and Alloy's token, made once (the endpoints in `config.alloy` are these data sources'):
+
+```bash
+scw cockpit data-source create name=split-vps-metrics type=metrics
+scw cockpit data-source create name=split-vps-logs type=logs
+scw cockpit token create name=split-vps-alloy token-scopes.0=write_only_metrics token-scopes.1=write_only_logs -o json \
+  | python3 -c 'import json,sys; print("COCKPIT_TOKEN=" + json.load(sys.stdin)["secret_key"])' \
+  | ssh $VPS 'umask 077; cat > /opt/split/.env.cockpit'
+```
+
+The token goes straight to the VPS and is never shown. To replace it, delete it with `scw cockpit token delete`, run
+the last command again, then `docker compose up -d --force-recreate alloy`.
+
+To change what is collected, edit `config.alloy`, copy it to `/opt/split/`, and run
+`docker compose restart alloy`. Starting or restarting `alloy` alone never touches the bot.
+
+The dashboard: in Grafana, Dashboards → New → Import, paste `dashboard.json`. It finds the two data sources by name.
+It shows how long the bot has run and when cAdvisor last saw it, each container's memory and CPU, the VPS's CPU
+(steal is CPU other tenants of the shared host took), memory and disks, and the logs with an errors-only view.
+
+`alloy` mounts the Docker and containerd sockets to read container metrics and logs. Read-only mounts don't limit
+what a socket allows, so treat the `alloy` image like root on the VPS: keep it pinned to a digest.
 
 ## Backups and restoring one
 

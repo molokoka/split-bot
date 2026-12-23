@@ -1,0 +1,107 @@
+prometheus.exporter.unix "host" {
+	procfs_path    = "/host/proc"
+	sysfs_path     = "/sys"
+	rootfs_path    = "/host/root"
+	set_collectors = ["cpu", "meminfo", "filesystem", "loadavg", "netdev"]
+
+	filesystem {
+		mount_points_exclude = "^/(boot|dev|proc|run|sys|snap|var/lib/docker)($|/)"
+		fs_types_exclude     = "^(overlay|tmpfs|squashfs|vfat|nsfs|proc|sysfs|cgroup2?|autofs|devpts|mqueue|tracefs|debugfs|securityfs|pstore|bpf|configfs|fusectl|binfmt_misc|ramfs|hugetlbfs|rpc_pipefs)$"
+	}
+
+	netdev {
+		device_include = "^(eth|ens|enp)[0-9a-z]+$"
+	}
+}
+
+prometheus.exporter.cadvisor "containers" {
+	docker_host                  = "unix:///var/run/docker.sock"
+	docker_only                  = true
+	store_container_labels       = false
+	allowlisted_container_labels = ["com.docker.compose.service"]
+	enabled_metrics              = ["cpu", "memory"]
+}
+
+prometheus.scrape "host" {
+	targets         = prometheus.exporter.unix.host.targets
+	scrape_interval = "60s"
+	forward_to      = [prometheus.relabel.cockpit.receiver]
+}
+
+prometheus.scrape "containers" {
+	targets         = prometheus.exporter.cadvisor.containers.targets
+	scrape_interval = "60s"
+	forward_to      = [prometheus.relabel.cockpit.receiver]
+}
+
+// Cockpit bills per sample, so only the series the dashboard and alerts use leave the VPS.
+prometheus.relabel "cockpit" {
+	forward_to = [prometheus.remote_write.cockpit.receiver]
+
+	rule {
+		source_labels = ["__name__"]
+		regex         = "up|node_cpu_seconds_total|node_load(1|5|15)|node_memory_(MemTotal|MemAvailable)_bytes|node_filesystem_(avail|size)_bytes|node_network_(receive|transmit)_bytes_total|container_(memory_working_set_bytes|cpu_usage_seconds_total|last_seen|start_time_seconds)"
+		action        = "keep"
+	}
+
+	rule {
+		source_labels = ["__name__", "container_label_com_docker_compose_service"]
+		regex         = "container_.+;"
+		action        = "drop"
+	}
+
+	rule {
+		source_labels = ["container_label_com_docker_compose_service"]
+		target_label  = "service"
+	}
+
+	rule {
+		regex  = "container_label_.+|id|image|name"
+		action = "labeldrop"
+	}
+
+	rule {
+		target_label = "instance"
+		replacement  = "split-vps"
+	}
+}
+
+prometheus.remote_write "cockpit" {
+	endpoint {
+		url     = "https://b3dce9bc-7754-4861-9caf-8c901fc131b4.metrics.cockpit.fr-par.scw.cloud/api/v1/push"
+		headers = {"X-Token" = sys.env("COCKPIT_TOKEN")}
+	}
+}
+
+discovery.docker "split" {
+	host = "unix:///var/run/docker.sock"
+
+	filter {
+		name   = "label"
+		values = ["com.docker.compose.project=split"]
+	}
+}
+
+discovery.relabel "split" {
+	targets = []
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		target_label  = "service"
+	}
+}
+
+loki.source.docker "split" {
+	host          = "unix:///var/run/docker.sock"
+	targets       = discovery.docker.split.targets
+	relabel_rules = discovery.relabel.split.rules
+	labels        = {instance = "split-vps"}
+	forward_to    = [loki.write.cockpit.receiver]
+}
+
+loki.write "cockpit" {
+	endpoint {
+		url     = "https://044c1a5a-6e28-4ae0-bff2-97bfaa3781aa.logs.cockpit.fr-par.scw.cloud/loki/api/v1/push"
+		headers = {"X-Token" = sys.env("COCKPIT_TOKEN")}
+	}
+}
