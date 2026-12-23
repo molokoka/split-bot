@@ -38,8 +38,6 @@ on an attached block volume and nightly backups.
   - The backups live on the same volume, so losing the volume loses them too.
 
 `deploy/README.md` walks through provisioning, deploys, the rehearsal with a test bot, and restoring a backup.
-`deploy/migrate.sh` is the one-time cutover from Kapsule, kept as a record: it prints each command and runs only
-local checks.
 
 ## Testing
 
@@ -52,7 +50,7 @@ under its own Compose file, `e2e/compose/compose.yaml`.
 The bot ran on a Scaleway Kapsule cluster from September to December 2026: a one-replica `Recreate` Deployment
 with a `scw-bssd-retain` PVC and a plain Kubernetes Secret. The VPS replaced it on 2026-12-21, cutting the monthly
 cost from about €17 to about €11. The Kubernetes manifests and the kind-based smoke suite were deleted after the
-move.
+move, and the one-time cutover script (`deploy/migrate.sh`) once the VPS had run for two days.
 
 ## Out of scope
 

@@ -8,7 +8,6 @@ volume attached to the instance, and a nightly backup service keeps the newest 7
 | `compose.yaml` | The bot (one service, image pinned to a commit SHA) and the `backup` service. |
 | `backup.sh` | The nightly backup that the `backup` service runs at 03:00 UTC. |
 | `cloud-init.yaml` | The instance's user data: Docker, key-only SSH, security updates, and the volume. |
-| `migrate.sh` | Walks the one-time move from Kapsule, printing each command (see [Cutover](#cutover-from-kapsule)). |
 | `.env` | The bot token. It exists only on the VPS, in `/opt/split/.env`, and git ignores it. |
 
 On the VPS, the volume is mounted on `/mnt/split-data` by its label `split-data`. The bot's data folder is
@@ -142,8 +141,6 @@ Before the real bot moves, run the whole setup with a second bot from BotFather:
 4. `docker compose down`, and remove the test data:
    `rm -rf /mnt/split-data/bot/split.db /mnt/split-data/bot/split.db-wal /mnt/split-data/bot/split.db-shm /mnt/split-data/bot/backups`.
 
-`migrate.sh` prints these steps too.
-
 ## Backups and restoring one
 
 Every night at 03:00 UTC the `backup` service writes `/mnt/split-data/bot/backups/split-YYYY-MM-DD.db` with
@@ -163,21 +160,6 @@ rm -f /mnt/split-data/bot/split.db-wal /mnt/split-data/bot/split.db-shm
 cp /mnt/split-data/bot/backups/split-2026-12-20.db /mnt/split-data/bot/split.db
 docker compose start split-telegram-bot
 ```
-
-## Cutover from Kapsule
-
-The one-time move of the live bot and its database from Kapsule is walked by `migrate.sh`. It prints every
-`scw`, `kubectl`, `ssh`, `scp` and `docker` command for you to run, and runs only local checks on the Mac's copy of
-the database (`integrity_check`, sha256) and the 30-minute pause timer:
-
-```bash
-SPLIT_VPS=$VPS SPLIT_CLUSTER_ID=<cluster-id> SPLIT_VOLUME_ZONE=fr-par-1 deploy/migrate.sh
-```
-
-Do the rehearsal first, and swap `.env` to the production token without starting the bot. The script names the
-live start only after you confirm that no Kapsule pod is left. It has you roll back to Kapsule if the copy fails,
-the pause reaches 30 minutes or the check fails. Once the check passes, it prints the cluster delete without its
-retained volume, then the commands to find and delete that volume. Keep the copy of the database on the Mac.
 
 ## Tests
 
