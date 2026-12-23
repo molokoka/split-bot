@@ -4,7 +4,11 @@ setup() {
   data="$BATS_TEST_TMPDIR/data"
   mkdir -p "$data/backups"
   sqlite3 "$data/split.db" "CREATE TABLE expense(amount INTEGER); INSERT INTO expense VALUES (42);"
-  export BACKUP_DB="$data/split.db" BACKUP_DIR="$data/backups"
+  export BACKUP_DB="$data/split.db" BACKUP_DIR="$data/backups" BACKUP_METRICS_DIR="$data/metrics"
+}
+
+metric() {
+  sed -n "s/^$1 //p" "$BACKUP_METRICS_DIR/backup.prom"
 }
 
 backup_on() {
@@ -115,6 +119,38 @@ backups() {
   [ "$status" -eq 1 ]
   [ "$(backups)" = "$before" ]
   [ -z "$(ls "$BACKUP_DIR" | grep -v '^split-....-..-..\.db$')" ]
+}
+
+@test "a backup records its success for the alerts" {
+  backup_on 2026-12-22
+
+  [ "$status" -eq 0 ]
+  [ "$(metric split_backup_last_run_success)" = 1 ]
+  [ -n "$(metric split_backup_last_success_timestamp_seconds)" ]
+  [ "$(metric split_backup_last_success_timestamp_seconds)" = "$(metric split_backup_last_run_timestamp_seconds)" ]
+  [ -z "$(ls "$BACKUP_METRICS_DIR" | grep -v '^backup\.prom$')" ]
+}
+
+@test "a failed backup records the failure and keeps the last success time" {
+  backup_on 2026-12-22
+  last_success="$(metric split_backup_last_success_timestamp_seconds)"
+  rm "$BACKUP_DB"
+
+  backup_on 2026-12-23
+
+  [ "$status" -eq 1 ]
+  [ "$(metric split_backup_last_run_success)" = 0 ]
+  [ "$(metric split_backup_last_success_timestamp_seconds)" = "$last_success" ]
+}
+
+@test "a first backup that fails records no success time" {
+  rm "$BACKUP_DB"
+
+  backup_on 2026-12-22
+
+  [ "$status" -eq 1 ]
+  [ "$(metric split_backup_last_run_success)" = 0 ]
+  [ -z "$(metric split_backup_last_success_timestamp_seconds)" ]
 }
 
 corrupt_index() {

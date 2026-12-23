@@ -2,7 +2,7 @@ prometheus.exporter.unix "host" {
 	procfs_path    = "/host/proc"
 	sysfs_path     = "/sys"
 	rootfs_path    = "/host/root"
-	set_collectors = ["cpu", "meminfo", "filesystem", "loadavg", "netdev"]
+	set_collectors = ["cpu", "meminfo", "filesystem", "loadavg", "netdev", "textfile"]
 
 	filesystem {
 		mount_points_exclude = "^/(boot|dev|proc|run|sys|snap|var/lib/docker)($|/)"
@@ -11,6 +11,10 @@ prometheus.exporter.unix "host" {
 
 	netdev {
 		device_include = "^(eth|ens|enp)[0-9a-z]+$"
+	}
+
+	textfile {
+		directory = "/host/root/mnt/split-data/bot/metrics"
 	}
 }
 
@@ -40,7 +44,7 @@ prometheus.relabel "cockpit" {
 
 	rule {
 		source_labels = ["__name__"]
-		regex         = "up|node_cpu_seconds_total|node_load(1|5|15)|node_memory_(MemTotal|MemAvailable)_bytes|node_filesystem_(avail|size)_bytes|node_network_(receive|transmit)_bytes_total|container_(memory_working_set_bytes|cpu_usage_seconds_total|last_seen|start_time_seconds)"
+		regex         = "up|node_cpu_seconds_total|node_load(1|5|15)|node_memory_(MemTotal|MemAvailable)_bytes|node_filesystem_(avail|size)_bytes|node_network_(receive|transmit)_bytes_total|container_(memory_working_set_bytes|cpu_usage_seconds_total|last_seen|start_time_seconds)|split_backup_.+|node_textfile_scrape_error"
 		action        = "keep"
 	}
 

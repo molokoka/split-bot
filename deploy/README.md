@@ -9,6 +9,7 @@ volume attached to the instance, and a nightly backup service keeps the newest 7
 | `backup.sh` | The nightly backup that the `backup` service runs at 03:00 UTC. |
 | `cloud-init.yaml` | The instance's user data: Docker, key-only SSH, security updates, and the volume. |
 | `config.alloy` | What `alloy` collects and where it sends it: a short list of host and container metrics, and the containers' logs, to Cockpit. |
+| `alerts.yaml` | The alert rules: bot down, VPS silent, backup failed, backup missing (see [Alerts](#alerts)). |
 | `dashboard.json` | The "Split VPS" Grafana dashboard, imported by hand into Cockpit (see [Observability](#observability)). |
 | `.env` | The bot token. It exists only on the VPS, in `/opt/split/.env`, and git ignores it. |
 | `.env.cockpit` | Alloy's Cockpit token. It exists only on the VPS, in `/opt/split/.env.cockpit`, and git ignores it. |
@@ -174,6 +175,38 @@ It shows how long the bot has run and when cAdvisor last saw it, each container'
 
 `alloy` mounts the Docker and containerd sockets to read container metrics and logs. Read-only mounts don't limit
 what a socket allows, so treat the `alloy` image like root on the VPS: keep it pinned to a digest.
+
+## Alerts
+
+Cockpit's Alertmanager emails the contact point when a rule in `alerts.yaml` fires, and again when it resolves:
+
+| Alert | Fires when |
+|-------|------------|
+| `SplitBotDown` | cAdvisor hasn't seen the bot's container for 3 minutes, for 2 minutes. |
+| `SplitVpsSilent` | No metrics from the VPS for 10 minutes: the VPS, `alloy` or the network is down. |
+| `SplitBackupFailed` | The last backup failed. It stays firing until one succeeds. |
+| `SplitBackupMissing` | No backup has succeeded for 26 hours. |
+
+`SplitBotDown` can't see a dead VPS (no data means nothing to compare), which is why `SplitVpsSilent` exists.
+The backup alerts read `/mnt/split-data/bot/metrics/backup.prom`, which `backup.sh` rewrites on every run and
+`alloy`'s textfile collector reads; Cockpit's log rules can't look back further than an hour.
+
+Set up once:
+
+```bash
+scw cockpit alert-manager enable
+scw cockpit contact-point create email.to=<address> send-resolved-notifications=true
+```
+
+To change the rules, edit `alerts.yaml` and push it with a token that can write rules, then delete the token:
+
+```bash
+scw cockpit token create name=split-alert-rules token-scopes.0=full_access_metrics_rules -o json > /tmp/t.json
+curl -X POST -H "X-Token: $(jq -r .secret_key /tmp/t.json)" -H 'Content-Type: application/yaml' \
+  --data-binary @deploy/alerts.yaml \
+  https://b3dce9bc-7754-4861-9caf-8c901fc131b4.metrics.cockpit.fr-par.scw.cloud/prometheus/config/v1/rules/split
+scw cockpit token delete "$(jq -r .id /tmp/t.json)" && rm /tmp/t.json
+```
 
 ## Backups and restoring one
 

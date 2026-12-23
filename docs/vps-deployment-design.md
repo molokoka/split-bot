@@ -46,6 +46,11 @@ A Grafana Alloy service in the same Compose project sends a short allowlist of h
 `split-vps-logs`, with a write-only token kept in `/opt/split/.env.cockpit`. Cockpit bills per sample, so
 `config.alloy` keeps only what `deploy/dashboard.json` uses, scraped once a minute.
 
+`deploy/alerts.yaml` holds four rules, pushed to the metrics data source's ruler and emailed by Cockpit's
+Alertmanager: the bot's container unseen, the VPS sending nothing, the last backup failed, and no successful backup
+for 26 hours. `backup.sh` writes its outcome to `backup.prom` for node exporter's textfile collector, because Cockpit's
+log ruler limits rules to a one-hour range.
+
 ## Testing
 
 `./gradlew check` runs `DeployComposeSpec` and `CloudInitSpec` (the deploy files' invariants), and `bats deploy/test`
@@ -63,5 +68,4 @@ move, and the one-time cutover script (`deploy/migrate.sh`) once the VPS had run
 
 - CI/CD image build and push.
 - Managed secrets (Scaleway Secret Manager).
-- Alerting.
 - High availability, and backups off the volume.

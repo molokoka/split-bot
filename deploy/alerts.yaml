@@ -1,0 +1,43 @@
+name: split-vps
+interval: 1m
+rules:
+  - alert: SplitBotDown
+    # cAdvisor stops exporting a stopped container, so its last value is held for an hour and absence counts too.
+    expr: |
+      (time() - max(max_over_time(container_last_seen{instance="split-vps", service="split-telegram-bot"}[1h])) > 180)
+      or
+      (absent_over_time(container_last_seen{instance="split-vps", service="split-telegram-bot"}[10m]) and on() count(up{instance="split-vps"}) > 0)
+    for: 2m
+    labels:
+      severity: critical
+    annotations:
+      summary: The split bot is not running on the VPS
+      description: "cAdvisor has not seen the split-telegram-bot container for over 3 minutes. Check: cd /opt/split && docker compose ps && docker compose logs --tail 50 split-telegram-bot"
+
+  - alert: SplitVpsSilent
+    expr: absent_over_time(up{instance="split-vps"}[10m])
+    labels:
+      severity: critical
+    annotations:
+      summary: No metrics from the split VPS for 10 minutes
+      description: "The VPS, its alloy service or its network is down, so the bot may be down too. Check the instance in the Scaleway console, then: cd /opt/split && docker compose ps"
+
+  - alert: SplitBackupFailed
+    expr: split_backup_last_run_success{instance="split-vps"} == 0
+    labels:
+      severity: critical
+    annotations:
+      summary: The last split backup failed
+      description: "backup.sh failed and deleted no old backups. It stays firing until a backup succeeds. Check: cd /opt/split && docker compose logs backup"
+
+  - alert: SplitBackupMissing
+    expr: |
+      (time() - max(split_backup_last_success_timestamp_seconds{instance="split-vps"}) > 26 * 3600)
+      or
+      (absent_over_time(split_backup_last_success_timestamp_seconds{instance="split-vps"}[1h]) and on() count(up{instance="split-vps"}) > 0)
+    for: 15m
+    labels:
+      severity: critical
+    annotations:
+      summary: No split backup has succeeded for over 26 hours
+      description: "The 03:00 UTC backup did not run or did not finish. Check: cd /opt/split && docker compose ps backup && docker compose logs backup"
