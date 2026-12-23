@@ -30,6 +30,7 @@ services:
   sqlite:
     build:
       context: ../sqlite-sidecar
+    init: true
     volumes:
       - db:/data
 
