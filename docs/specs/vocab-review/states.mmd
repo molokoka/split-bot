@@ -1,0 +1,14 @@
+stateDiagram-v2
+  state "Kept, no card" as NoCard
+  state "Card due" as Due
+  state "Card in chat with buttons" as Shown
+  state "Card waiting for its day" as Waiting
+  state "Set aside" as Aside
+  [*] --> NoCard: you tap Keep
+  NoCard --> Due: daily job [under 5 made today]
+  Due --> Shown: same daily job or /review
+  Shown --> Shown: next daily job or /review
+  Shown --> Waiting: you tap a grade
+  Waiting --> Due: its day comes
+  Shown --> Aside: you stop keeping it
+  Aside --> [*]

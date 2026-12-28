@@ -1,7 +1,8 @@
 use learn_core::html::{
     Candidate, Card, Decision, Digest, Neighbour, Neighbourhood, RankRow, render_card, render_digest,
-    render_neighbourhood, render_rank,
+    render_neighbourhood, render_rank, render_reviewed_card,
 };
+use learn_core::schedule::Grade;
 use time::macros::date;
 
 fn lock_file() -> Candidate {
@@ -92,6 +93,40 @@ fn a_card_shows_the_question_and_hides_the_answer_in_a_spoiler() {
         render_card(&card),
         "<p><b>What is a lock file?</b></p>\n<p><tg-spoiler>Records exact versions.</tg-spoiler></p>"
     );
+}
+
+#[test]
+fn a_reviewed_card_shows_the_grade_and_the_next_day_under_the_answer() {
+    let card = Card {
+        front: "What is a lock file?".into(),
+        back: "Records exact versions.".into(),
+    };
+    let result_of = |grade| {
+        let html = render_reviewed_card(&card, grade, date!(2026 - 12 - 31));
+        html.strip_prefix(&render_card(&card)).unwrap().to_string()
+    };
+
+    assert_eq!(result_of(Grade::Again), "\n<p>Again · next review 2026-12-31</p>");
+    assert_eq!(result_of(Grade::Good), "\n<p>Good · next review 2026-12-31</p>");
+    assert_eq!(result_of(Grade::Easy), "\n<p>Easy · next review 2026-12-31</p>");
+}
+
+#[test]
+fn the_answer_is_only_ever_inside_the_spoiler() {
+    let answer = "Records exact versions.";
+    let card = Card {
+        front: "What is a lock file?".into(),
+        back: answer.into(),
+    };
+    let reviewed =
+        [Grade::Again, Grade::Good, Grade::Easy].map(|grade| render_reviewed_card(&card, grade, date!(2026 - 12 - 31)));
+
+    for html in std::iter::once(render_card(&card)).chain(reviewed) {
+        let (before, rest) = html.split_once("<tg-spoiler>").unwrap();
+        let (hidden, after) = rest.split_once("</tg-spoiler>").unwrap();
+        assert_eq!(hidden, answer);
+        assert!(!before.contains(answer) && !after.contains(answer), "{html}");
+    }
 }
 
 #[test]

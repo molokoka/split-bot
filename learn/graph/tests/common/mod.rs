@@ -3,11 +3,17 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use learn_graph::{DistilledDay, import_day};
+use learn_core::schedule::{Placement, Step};
+use learn_graph::{
+    Card, CardKind, CardRepository, ConceptRepository, ConceptStatus, DistilledDay, NewCard, SqliteCardRepository,
+    SqliteConceptRepository, import_day,
+};
 use rusqlite::Connection;
 use rusqlite::types::Value;
 use serde_json::json;
 use split_storage::connect_database;
+use time::Date;
+use time::macros::date;
 
 pub struct TestDatabase {
     pub db: Rc<Connection>,
@@ -63,6 +69,47 @@ pub fn add_card(t: &TestDatabase, slug: &str, step: i64) {
         (slug, step),
     )
     .unwrap();
+}
+
+pub const STATUSES_NOT_KEPT: [ConceptStatus; 3] =
+    [ConceptStatus::Candidate, ConceptStatus::Skipped, ConceptStatus::Known];
+
+pub fn cards(t: &TestDatabase) -> SqliteCardRepository {
+    SqliteCardRepository::new(t.db.clone())
+}
+
+pub fn set_status(t: &TestDatabase, slug: &str, status: ConceptStatus) {
+    SqliteConceptRepository::new(t.db.clone())
+        .set_status(slug, status)
+        .unwrap();
+}
+
+pub fn kept_concepts(slugs: &[&str]) -> TestDatabase {
+    let t = test_database();
+    let concepts = slugs.iter().map(|it| a_concept(it)).collect();
+    import(&t, &day_file("2026-12-26", concepts, vec![]));
+    for slug in slugs {
+        set_status(&t, slug, ConceptStatus::Kept);
+    }
+    t
+}
+
+pub fn a_new_card(slug: &str, step: u8, due_day: Date) -> NewCard {
+    NewCard {
+        concept: slug.into(),
+        kind: CardKind::Recognition,
+        front: format!("What is {slug}?"),
+        back: format!("What {slug} means."),
+        placement: Placement {
+            step: Step::from_index(step).unwrap(),
+            due_day,
+        },
+        created_day: date!(2026 - 12 - 01),
+    }
+}
+
+pub fn stored_card(t: &TestDatabase, id: i64) -> Card {
+    cards(t).find(id).unwrap().unwrap()
 }
 
 pub fn dump(t: &TestDatabase) -> Vec<Vec<Value>> {

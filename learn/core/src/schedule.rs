@@ -35,6 +35,22 @@ pub enum Grade {
     Easy,
 }
 
+impl Grade {
+    pub fn name(self) -> &'static str {
+        match self {
+            Grade::Again => "again",
+            Grade::Good => "good",
+            Grade::Easy => "easy",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        [Self::Again, Self::Good, Self::Easy]
+            .into_iter()
+            .find(|it| it.name() == name)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Placement {
     pub step: Step,
@@ -42,7 +58,7 @@ pub struct Placement {
 }
 
 impl Placement {
-    fn on(step: Step, today: Date) -> Placement {
+    fn after_review(step: Step, today: Date) -> Placement {
         Placement {
             step,
             due_day: today + Duration::days(step.days()),
@@ -51,7 +67,10 @@ impl Placement {
 }
 
 pub fn place_new_card(today: Date) -> Placement {
-    Placement::on(Step::FIRST, today)
+    Placement {
+        step: Step::FIRST,
+        due_day: today,
+    }
 }
 
 pub fn review(step: Step, grade: Grade, today: Date) -> Placement {
@@ -60,7 +79,7 @@ pub fn review(step: Step, grade: Grade, today: Date) -> Placement {
         Grade::Good => step.forward(1),
         Grade::Easy => step.forward(2),
     };
-    Placement::on(next, today)
+    Placement::after_review(next, today)
 }
 
 pub fn new_cards_allowed(created_today: usize) -> usize {

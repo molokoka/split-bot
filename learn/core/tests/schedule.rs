@@ -58,12 +58,12 @@ fn a_reviewed_card_is_due_its_new_steps_days_after_the_review() {
 }
 
 #[test]
-fn a_new_card_starts_on_the_first_step() {
+fn a_new_card_is_due_on_the_day_it_is_made() {
     assert_eq!(
         place_new_card(TODAY),
         Placement {
             step: Step::FIRST,
-            due_day: date!(2026 - 12 - 29)
+            due_day: TODAY
         }
     );
 }
