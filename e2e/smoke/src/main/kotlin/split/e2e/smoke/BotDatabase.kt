@@ -42,6 +42,21 @@ private fun insertOf(candidate: VocabularyCandidate): String {
         """.trimIndent()
 }
 
+private fun insertOfDueCard(
+    term: String,
+    definition: String,
+): String {
+    val slug = quoted(term.replace(' ', '-'))
+    val front = quoted("What is “$term”?")
+    val back = quoted(definition)
+    return """
+        INSERT INTO concept (slug, term, definition, example, difficulty, status, created_day)
+        VALUES ($slug, ${quoted(term)}, $back, '', 1, 'kept', date('now'));
+        INSERT INTO card (concept, kind, front, back, step, due_day, created_day)
+        VALUES ($slug, 'recognition', $front, $back, 0, date('now'), date('now'));
+        """.trimIndent()
+}
+
 // The bot's SQLite, reached through a helper container on its volume: setup plumbing, never a substitute for the chat.
 class BotDatabase(
     private val execInDbContainer: (command: List<String>) -> String,
@@ -60,12 +75,23 @@ class BotDatabase(
 
     fun addCandidates(vararg candidates: VocabularyCandidate) {
         val inserts = candidates.joinToString("\n") { insertOf(it) }
-        execInDbContainer(listOf("sqlite3", "-bail", "-cmd", BUSY_TIMEOUT, DB_PATH, "BEGIN;\n$inserts\nCOMMIT;"))
+        execInTransaction(inserts)
+    }
+
+    fun givenDueCard(
+        term: String,
+        definition: String,
+    ) {
+        execInTransaction(insertOfDueCard(term, definition))
     }
 
     fun query(sql: String): List<JsonObject> {
         val output = execInDbContainer(listOf("sqlite3", "-readonly", "-json", "-cmd", BUSY_TIMEOUT, DB_PATH, sql))
         if (output.isBlank()) return emptyList()
         return controlJson.parseToJsonElement(output).jsonArray.map { it.jsonObject }
+    }
+
+    private fun execInTransaction(statements: String) {
+        execInDbContainer(listOf("sqlite3", "-bail", "-cmd", BUSY_TIMEOUT, DB_PATH, "BEGIN;\n$statements\nCOMMIT;"))
     }
 }

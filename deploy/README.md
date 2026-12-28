@@ -131,10 +131,13 @@ Create `/opt/split/.env.cockpit` first (see [Observability](#observability)), or
 start. The log shows `Bot started, polling for updates...`. All services restart on their own after a crash or a
 reboot (`restart: unless-stopped`); their logs rotate at 3 files of 10 MB.
 
-`TELEGRAM_OWNER_ID` is the numeric id of the one Telegram account that gets the daily vocabulary digest and `/rank`, in
-its private chat with the bot. Without it the bot only splits expenses. The digest is up to five messages, one per
-concept, sent from 07:00 UTC; to change that hour, add `LEARN_DAILY_HOUR=<0 to 23>`. The bot refuses to start if either
-value is wrong. Telegram lets the bot write to that account only after it has sent the bot `/start`.
+`TELEGRAM_OWNER_ID` is the numeric id of the one Telegram account that gets the daily vocabulary digest, the daily
+review cards, `/rank` and `/review`, in its private chat with the bot. Without it the bot only splits expenses. The
+digest is up to five messages, one per concept. The cards follow it, one message per kept concept that is due for
+review; `/review` sends the due cards at any time. Both go out from 07:00 UTC; to change that hour for both, add
+`LEARN_DAILY_HOUR=<0 to 23>`. If Telegram can not be reached, the cards that were not sent stay due for `/review` or the
+next morning. The bot refuses to start if either value is wrong. Telegram lets the bot write to that account only after
+it has sent the bot `/start`.
 
 To redeploy, build and push a new tag (step 6), copy the changed `compose.yaml`, and run
 `docker compose pull && docker compose up -d` again. Compose stops the old bot before it starts the new one, so two

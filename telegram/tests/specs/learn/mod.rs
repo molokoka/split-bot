@@ -1,3 +1,4 @@
+mod card_review;
 mod daily;
 mod digest;
 mod guard;

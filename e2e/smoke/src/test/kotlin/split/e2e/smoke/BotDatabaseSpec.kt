@@ -82,6 +82,23 @@ class BotDatabaseSpec :
             sql shouldEndWith "COMMIT;"
         }
 
+        "a due card is a kept concept with a card due today, added in one transaction" {
+            val (db, runner) = database()
+
+            db.givenDueCard("lock file", "Records what's installed.")
+
+            val command = runner.commands.single()
+            command.dropLast(1) shouldBe
+                EXEC.split(" ") + listOf("sqlite3", "-bail", "-cmd", ".timeout 5000", "/data/split.db")
+            val sql = command.last()
+            sql shouldStartWith "BEGIN;"
+            sql shouldContain "'lock-file', 'lock file', 'Records what''s installed.', '', 1, 'kept', date('now')"
+            sql shouldContain
+                "'lock-file', 'recognition', 'What is “lock file”?', 'Records what''s installed.', 0, " +
+                "date('now'), date('now')"
+            sql shouldEndWith "COMMIT;"
+        }
+
         "a failed exec fails naming the command" {
             val (db, _) = database { failed("container not found") }
 

@@ -16,6 +16,9 @@ sequenceDiagram
   R->>C: due(today)
   loop each due card
     R->>A: send_rich_message(card, 3 buttons)
+    opt fails, and not a rejected message
+      R->>R: log, stop the loop
+    end
   end
   opt /review and nothing due
     R->>A: send_message(Nothing to review today.)

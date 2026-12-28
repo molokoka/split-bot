@@ -21,7 +21,7 @@ use split_telegram::http_api::HttpTelegramApi;
 use split_telegram::identity::IdentityResolver;
 use split_telegram::learn::daily::{DailyJobs, daily_hour};
 use split_telegram::learn::owner::{OwnerRoutes, owner_id};
-use split_telegram::learn::{Learn, digest, rank};
+use split_telegram::learn::{Learn, digest, rank, review};
 use split_telegram::poll::{PollLoop, PollOutcome, Shutdown, telegram_api_base_url};
 use split_telegram::router::{
     CallbackContext, CallbackHandler, CallbackRouting, CommandContext, CommandHandler, CommandRouter, DmCommandContext,
@@ -361,16 +361,18 @@ fn main() -> anyhow::Result<()> {
         router = router.with_owner_routes(
             OwnerRoutes::new(learn)
                 .on_command("rank", rank::command(learn))
-                .on_callback(digest::CALLBACK_PREFIX, digest::tap(learn)),
+                .on_command("review", review::command(learn))
+                .on_callback(digest::CALLBACK_PREFIX, digest::tap(learn))
+                .on_callback(review::CALLBACK_PREFIX, review::tap(learn)),
         );
     }
     let mut poll_loop = PollLoop::new(telegram_api.clone(), router).with_shutdown(shutdown);
     if let Some(learn) = &learn {
-        poll_loop = poll_loop.with_daily_jobs(DailyJobs::new(learn).every_day(
-            digest::DIGEST_JOB,
-            daily_hour,
-            digest::job(learn),
-        ));
+        poll_loop = poll_loop.with_daily_jobs(
+            DailyJobs::new(learn)
+                .every_day(digest::DIGEST_JOB, daily_hour, digest::job(learn))
+                .every_day(review::CARDS_JOB, daily_hour, review::job(learn)),
+        );
     }
 
     // The e2e overlay relies on the process exiting when Telegram can't be reached at startup.

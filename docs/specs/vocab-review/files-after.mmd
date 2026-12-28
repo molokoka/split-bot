@@ -1,5 +1,5 @@
 treeView-beta
-    learn/ ## part 1
+    learn/ ## part 1, merged
         core/
             src/html.rs ## CHANGED adds render_reviewed_card
             src/schedule.rs ## CHANGED a new card is due the same day
@@ -13,11 +13,14 @@ treeView-beta
             tests/cards.rs ## NEW
             tests/reviews.rs ## NEW
     telegram/ ## part 2
-        src/learn/review.rs ## NEW CardReview
-        src/learn/mod.rs ## CHANGED one line, pub mod review
-        src/main.rs ## CHANGED builds CardReview, three wiring lines
+        src/learn/review.rs ## CHANGED was empty, holds CardReview
+        src/learn/mod.rs ## CHANGED holds the shared text cut
+        src/learn/digest.rs ## CHANGED uses it
+        src/main.rs ## CHANGED three wiring lines
         tests/specs/learn/mod.rs ## CHANGED one line
         tests/specs/learn/card_review.rs ## NEW
+        tests/specs/support/fake_api.rs ## CHANGED can reject a card
+    deploy/README.md ## CHANGED daily cards and /review
     e2e/smoke/src/ ## part 2
         main/kotlin/split/e2e/smoke/BotDatabase.kt ## CHANGED givenDueCard
         test/kotlin/split/e2e/smoke/BotDatabaseSpec.kt ## CHANGED
