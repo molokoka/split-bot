@@ -1,0 +1,4 @@
+#!/bin/sh
+echo "Not logged in"
+echo "run /login" >&2
+exit 1

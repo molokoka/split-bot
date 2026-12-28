@@ -271,6 +271,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "learn-distiller"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "learn-miner"
 version = "0.1.0"
 dependencies = [
