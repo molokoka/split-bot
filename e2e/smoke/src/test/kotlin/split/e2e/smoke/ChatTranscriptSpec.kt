@@ -48,6 +48,19 @@ class ChatTranscriptSpec :
             }
         }
 
+        "an html message from the fake renders as its source, as last edited" {
+            val timeline =
+                """
+                [{"type":"bot_sent","messageId":1,"richMessage":{"html":"<p>lock file</p>"},
+                  "keyboard":[[{"text":"Keep","callback_data":"keep"}]]},
+                 {"type":"bot_edited","messageId":1,"richMessage":{"html":"<p>lock file</p>\n<p>kept</p>"}}]
+                """
+            val events = controlJson.decodeFromString<List<ChatEvent>>(timeline)
+
+            renderChat(events.take(1)) shouldBe "#1 bot:\n     <p>lock file</p>\n     [Keep]"
+            renderChat(events) shouldBe "#1 bot:\n     <p>lock file</p>\n     <p>kept</p>"
+        }
+
         "masking leaves text without dates or ids unchanged" {
             val plain = Arb.string(0..60).filter { !DATE_TOKEN.containsMatchIn(it) && !ID_TOKEN.containsMatchIn(it) }
             checkAll(plain) { text ->

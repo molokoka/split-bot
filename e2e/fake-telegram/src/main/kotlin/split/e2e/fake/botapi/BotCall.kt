@@ -28,6 +28,11 @@ internal class BotCall(
     val messageId: Long get() = requiredLong("message_id")
     val text: String? get() = string("text")
     val richMessage: JsonElement? get() = element("rich_message")
+    val hasInvalidRichMessage: Boolean
+        get() {
+            val contents = (richMessage as? JsonObject)?.keys.orEmpty().count { it in RICH_CONTENT_FIELDS }
+            return (method == "sendRichMessage" || richMessage != null) && contents != 1
+        }
 
     val markup: Markup
         get() {
@@ -62,4 +67,5 @@ internal suspend fun RoutingCall.receiveBotCall(): BotCall {
     return BotCall(parameters["method"]!!, JsonObject(params), body)
 }
 
+private val RICH_CONTENT_FIELDS = setOf("html", "markdown", "blocks")
 private val keyboardSerializer = ListSerializer(ListSerializer(Button.serializer()))

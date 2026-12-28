@@ -33,7 +33,7 @@ fn amounts(entries: &[(&Member, i64)]) -> IndexMap<MemberId, i64> {
 }
 
 fn table_cells(message: &InputRichMessage) -> Vec<Vec<RichBlockTableCell>> {
-    match &message.blocks[..] {
+    match message.blocks() {
         [RichBlock::Table(table)] => table.cells.clone(),
         other => panic!("expected a single table, got {other:?}"),
     }

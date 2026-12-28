@@ -263,23 +263,32 @@ impl RichBlockTableCell {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct InputRichMessage {
-    pub blocks: Vec<RichBlock>,
+#[serde(rename_all = "lowercase")]
+pub enum InputRichMessage {
+    Blocks(Vec<RichBlock>),
+    Html(String),
 }
 
 impl InputRichMessage {
     pub fn paragraph(text: impl Into<String>) -> Self {
-        Self {
-            blocks: vec![RichBlock::Paragraph { text: text.into() }],
-        }
+        Self::Blocks(vec![RichBlock::Paragraph { text: text.into() }])
     }
 
     pub fn table(cells: Vec<Vec<RichBlockTableCell>>, caption: Option<&str>) -> Self {
-        Self {
-            blocks: vec![RichBlock::Table(RichBlockTable {
-                cells,
-                caption: caption.map(str::to_string),
-            })],
+        Self::Blocks(vec![RichBlock::Table(RichBlockTable {
+            cells,
+            caption: caption.map(str::to_string),
+        })])
+    }
+
+    pub fn html(html: impl Into<String>) -> Self {
+        Self::Html(html.into())
+    }
+
+    pub fn blocks(&self) -> &[RichBlock] {
+        match self {
+            Self::Blocks(blocks) => blocks,
+            Self::Html(_) => &[],
         }
     }
 }

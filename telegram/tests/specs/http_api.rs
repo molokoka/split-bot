@@ -169,6 +169,35 @@ fn edit_rich_message_posts_chat_id_message_id_and_rich_message() {
 }
 
 #[test]
+fn an_html_rich_message_is_sent_and_edited_with_html_as_its_only_content() {
+    let server = MockTelegram::returning(r#"{"ok":true,"result":{"message_id":56,"chat":{"id":7,"type":"private"}}}"#);
+    let message = InputRichMessage::html("<p>a &amp; b</p>");
+
+    api("tok", &server).send_rich_message(7, &message, None).unwrap();
+
+    assert_eq!(
+        server.single_request().body,
+        r#"{"chat_id":7,"rich_message":{"html":"<p>a &amp; b</p>"}}"#
+    );
+
+    let server = MockTelegram::returning(r#"{"ok":true}"#);
+    let keyboard = InlineKeyboardMarkup {
+        inline_keyboard: vec![vec![InlineKeyboardButton::callback("Keep", "keep:1")]],
+    };
+
+    api("tok", &server)
+        .edit_rich_message(7, 56, &message, Some(&keyboard))
+        .unwrap();
+
+    let request = server.single_request();
+    assert_eq!(request.path, "/bottok/editMessageText");
+    assert_eq!(
+        request.body,
+        r#"{"chat_id":7,"message_id":56,"rich_message":{"html":"<p>a &amp; b</p>"},"reply_markup":{"inline_keyboard":[[{"text":"Keep","callback_data":"keep:1"}]]}}"#
+    );
+}
+
+#[test]
 fn send_force_reply_prompt_posts_chat_id_text_and_a_force_reply_reply_markup_returning_the_sent_message_id() {
     let server = MockTelegram::returning(r#"{"ok":true,"result":{"message_id":57,"chat":{"id":-100,"type":"group"}}}"#);
 

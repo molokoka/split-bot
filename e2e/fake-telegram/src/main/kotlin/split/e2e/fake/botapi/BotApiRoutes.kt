@@ -38,16 +38,20 @@ private class BotApi(
     private val bot: BotSide,
 ) {
     suspend fun answer(call: BotCall): BotReply =
-        when (call.method) {
-            "getUpdates" -> getUpdates(call)
-            "sendMessage" -> sendMessage(call)
-            "sendRichMessage" -> sendRichMessage(call)
-            "editMessageText" -> editMessageText(call)
-            "deleteMessage" -> deleteMessage(call)
-            "answerCallbackQuery" -> answerCallbackQuery(call)
-            "getChatAdministrators" -> getChatAdministrators(call)
-            "setMyCommands" -> BotReply.Ok(TRUE)
-            else -> methodNotFound(call)
+        if (call.hasInvalidRichMessage) {
+            unhandled(call, HttpStatusCode.BadRequest, "rich message needs exactly one of html, markdown and blocks")
+        } else {
+            when (call.method) {
+                "getUpdates" -> getUpdates(call)
+                "sendMessage" -> sendMessage(call)
+                "sendRichMessage" -> sendRichMessage(call)
+                "editMessageText" -> editMessageText(call)
+                "deleteMessage" -> deleteMessage(call)
+                "answerCallbackQuery" -> answerCallbackQuery(call)
+                "getChatAdministrators" -> getChatAdministrators(call)
+                "setMyCommands" -> BotReply.Ok(TRUE)
+                else -> unhandled(call, HttpStatusCode.NotFound, "method not found")
+            }
         }
 
     private suspend fun getUpdates(call: BotCall): BotReply {
@@ -88,10 +92,13 @@ private class BotApi(
         return BotReply.Ok(JsonArray(admins.map(TelegramWire::administratorJson)))
     }
 
-    private fun methodNotFound(call: BotCall): BotReply {
-        val status = HttpStatusCode.NotFound
-        bot.recordUnhandled(UnhandledCall(call.method, status.value, "method not handled", call.rawBody))
-        return BotReply.Error(status, "Not Found: method not found")
+    private fun unhandled(
+        call: BotCall,
+        status: HttpStatusCode,
+        reason: String,
+    ): BotReply {
+        bot.recordUnhandled(UnhandledCall(call.method, status.value, reason, call.rawBody))
+        return BotReply.Error(status, "${status.description}: $reason")
     }
 
     private fun messageNotFound(call: BotCall): BotReply =

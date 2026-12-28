@@ -17,7 +17,7 @@ fn command(w: &World) -> SettlementsCommand {
 fn second_row(w: &World) -> Vec<String> {
     let sent = w.api.sent_rich_messages();
     assert_eq!(sent.len(), 1);
-    let RichBlock::Table(table) = &sent[0].1.blocks[0] else {
+    let RichBlock::Table(table) = &sent[0].1.blocks()[0] else {
         panic!("expected a table")
     };
     table.cells[1].iter().map(|it| it.text.clone()).collect()

@@ -19,7 +19,7 @@ fn command(w: &World) -> ExpensesCommand {
 fn rows_of_the_only_rich_message(w: &World) -> Vec<Vec<String>> {
     let sent = w.api.sent_rich_messages();
     assert_eq!(sent.len(), 1);
-    match &sent[0].1.blocks[..] {
+    match sent[0].1.blocks() {
         [RichBlock::Table(table)] => table
             .cells
             .iter()

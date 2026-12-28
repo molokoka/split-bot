@@ -153,6 +153,14 @@ fn renders_a_paragraph_block_as_plain_text() {
 }
 
 #[test]
+fn renders_an_html_message_as_its_source() {
+    assert_eq!(
+        render(&[sent_rich(1, InputRichMessage::html("<p>Q</p>\n<p>A</p>"))]),
+        "#1 bot:\n     <p>Q</p>\n     <p>A</p>"
+    );
+}
+
+#[test]
 fn indents_the_continuation_lines_of_a_multiline_bot_message() {
     assert_eq!(
         render(&[bot_sent(1, "dinner — 90.00 USD\npaid by @alice")]),

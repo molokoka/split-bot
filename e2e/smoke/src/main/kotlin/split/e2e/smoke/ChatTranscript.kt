@@ -93,7 +93,7 @@ private fun renderBotMessage(
 private fun indented(line: String): String = if (line.isBlank()) "" else CONTINUATION_INDENT + line
 
 private fun renderRichMessage(richMessage: RichMessage): List<String> =
-    richMessage.blocks.flatMap { block ->
+    richMessage.html?.lines() ?: richMessage.blocks.flatMap { block ->
         when (block) {
             is RichParagraph -> block.text.lines()
             is RichTable -> renderTable(block)

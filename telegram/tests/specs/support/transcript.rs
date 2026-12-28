@@ -178,7 +178,10 @@ fn render_bot_message(message_id: i64, state: &MessageState) -> String {
 }
 
 fn render_rich_message(rich: &InputRichMessage) -> Vec<String> {
-    rich.blocks
+    if let InputRichMessage::Html(html) = rich {
+        return kt_lines(html).into_iter().map(str::to_string).collect();
+    }
+    rich.blocks()
         .iter()
         .flat_map(|block| match block {
             RichBlock::Paragraph { text } => kt_lines(text).into_iter().map(str::to_string).collect(),

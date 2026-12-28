@@ -107,7 +107,7 @@ fn balances(entries: &[(&Member, i64)]) -> IndexMap<MemberId, i64> {
 }
 
 fn table_rows(message: &InputRichMessage) -> Vec<Vec<String>> {
-    match &message.blocks[..] {
+    match message.blocks() {
         [RichBlock::Table(table)] => table
             .cells
             .iter()
