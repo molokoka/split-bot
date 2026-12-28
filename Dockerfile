@@ -36,8 +36,15 @@ COPY Cargo.toml Cargo.lock ./
 COPY core/Cargo.toml core/
 COPY storage/Cargo.toml storage/
 COPY telegram/Cargo.toml telegram/
-RUN mkdir -p core/src storage/src telegram/src/bin \
+COPY learn/core/Cargo.toml learn/core/
+COPY learn/distiller/Cargo.toml learn/distiller/
+COPY learn/graph/Cargo.toml learn/graph/
+COPY learn/miner/Cargo.toml learn/miner/
+# Cargo loads every workspace member, so the learn crates the bot doesn't use keep their placeholders.
+RUN mkdir -p core/src storage/src telegram/src/bin learn/core/src learn/distiller/src learn/graph/src learn/miner/src/bin \
     && touch core/src/lib.rs storage/src/lib.rs telegram/src/lib.rs \
+    && touch learn/core/src/lib.rs learn/distiller/src/lib.rs learn/graph/src/lib.rs learn/miner/src/lib.rs \
+    && echo 'fn main() {}' > learn/miner/src/bin/learn-mine.rs \
     && echo 'fn main() {}' > telegram/src/main.rs \
     && echo 'fn main() {}' > telegram/src/bin/seed.rs \
     && cargo build --release --locked --target "$(cat /rust-target)" --package split-telegram --bin split-telegram \
