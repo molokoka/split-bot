@@ -9,9 +9,9 @@ use time::Date;
 use time::format_description::BorrowedFormatItem;
 use time::macros::format_description;
 
-use super::Learn;
 use super::daily::{DailyJob, JobOutcome};
 use super::owner::{OwnerTap, OwnerTapHandler, callback_data};
+use super::{Learn, shortened};
 use crate::BotResult;
 use crate::api::{ApiError, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, TelegramApi};
 
@@ -19,7 +19,6 @@ pub const DIGEST_JOB: &str = "digest";
 pub const CALLBACK_PREFIX: &str = "digest";
 
 const DAY: &[BorrowedFormatItem<'_>] = format_description!("[year]-[month]-[day]");
-const LONGEST_TEXT: usize = 1000;
 const DIGEST_GONE: &str = "This digest is no longer available.";
 
 const CHOICES: [Choice; 3] = [
@@ -158,13 +157,6 @@ fn candidate(concept: &Concept) -> Candidate {
             ConceptStatus::Known => Some(Decision::Known),
         },
     }
-}
-
-fn shortened(text: &str) -> String {
-    if text.chars().count() <= LONGEST_TEXT {
-        return text.to_string();
-    }
-    text.chars().take(LONGEST_TEXT - 1).chain(['…']).collect()
 }
 
 fn keyboard(day: Date, entry: &DigestEntry) -> InlineKeyboardMarkup {

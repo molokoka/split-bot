@@ -32,44 +32,41 @@ What the chat looks like. First the card, then the same message after a tap on G
 - Undoing or correcting a grade, editing a card's text, statistics.
 
 ## What this track expects from vocab_digest  (agreed)
-This track adapts to the interface `vocab_digest` provides. That track merges first, so everything below exists before
-part 2 of the build starts. What this track plugs into it, from `telegram/src/learn/review.rs`:
+`vocab_digest` is merged; this section was checked against its code in `telegram/src/learn/`. Like `digest.rs` and
+`rank.rs`, `telegram/src/learn/review.rs` offers one function per handler, each built from the shared `Learn`:
 
 ```rust
-impl CardReview {
-    pub fn new(
-        owner_chat_id: i64,
-        cards: Rc<dyn CardRepository>,
-        reviews: Rc<dyn ReviewRepository>,
-        telegram_api: Rc<dyn TelegramApi>,
-        clock: Clock,
-    ) -> Self;
-    pub fn send(&self, today: Date) -> BotResult<JobOutcome>;
-    pub fn review(&self, command: &OwnerCommand) -> BotResult<()>;
-    pub fn grade(&self, tap: &OwnerTap) -> BotResult<()>;
-}
+pub const CARDS_JOB: &str = "cards";
+pub const CALLBACK_PREFIX: &str = "card";
+
+pub fn job(learn: &Learn) -> DailyJob;
+pub fn command(learn: &Learn) -> OwnerCommandHandler;
+pub fn tap(learn: &Learn) -> OwnerTapHandler;
 ```
+
+They wrap a private `CardReview` with `send(today) -> BotResult<JobOutcome>`, `review(&OwnerCommand)` and
+`grade(&OwnerTap)`. `Learn` holds `db`, `telegram_api`, `clock` and `owner_id`.
 
 The three wiring lines in `main.rs`:
 
 ```rust
-.every_day("cards", daily_hour, move |today| daily_cards.send(today))   // DailyJobs, after "digest"
-.on_command("review", move |command| on_demand.review(command))         // OwnerRoutes
-.on_callback("card", move |tap| graded.grade(tap))                      // OwnerRoutes
+.on_command("review", review::command(learn))                      // OwnerRoutes
+.on_callback(review::CALLBACK_PREFIX, review::tap(learn))          // OwnerRoutes
+.every_day(review::CARDS_JOB, daily_hour, review::job(learn))      // DailyJobs, after the digest
 ```
 
 | ID | What this track relies on |
 |----|---------------------------|
-| E1 | **Module.** `telegram/src/learn/mod.rs` exists, with `Clock`. After the merge this track adds one line to it, `pub mod review;`. |
+| E1 | **Module.** `telegram/src/learn/mod.rs` has `Learn`, `Clock` and already `pub mod review;`. `review.rs` exists and is empty; this track fills it. |
 | E2 | **Guard.** `OwnerRoutes` calls `review` and `grade` only for the owner in the owner's private chat. They do no check of their own. |
 | E3 | **`/review`.** It arrives as an `OwnerCommand`. Only `chat_id` is read; `args` is ignored. |
-| E4 | **Taps.** A button carries `learn:card:<card id>:<grade>`, for example `learn:card:7:good`, and `OwnerTap::data` is `7:good`. The owner routes run before the split router, so no card tap reaches the split flow. |
-| E5 | **Trigger.** `DailyJobs` calls `send(today)` with the current UTC date from `LEARN_DAILY_HOUR` (UTC, default 7) on, after the digest when both are due in one round, on the bot's own thread and with no database transaction open. |
-| E6 | **Outcome.** `Done` records the day, so the job is not called again that day, also after a restart. An error means it is called again after 10 minutes. `send` returns `Done` once it has run, also when nothing was due and when some sends failed. It returns an error only when the database fails before anything is sent. It never returns `NothingYet`. |
-| E7 | **Owner's chat.** The owner's private chat id is the owner id, `TELEGRAM_OWNER_ID`. `CardReview` gets it when it is built. |
+| E4 | **Taps.** `owner::callback_data("card", "7:good")` makes the button data `learn:card:7:good`, and `OwnerTap::data` is `7:good`. The owner routes run before the split router, so no card tap reaches the split flow. |
+| E5 | **Trigger.** `DailyJobs::run_due` runs at the end of every polling round. It calls the job with the current UTC date from `LEARN_DAILY_HOUR` (UTC, default 7) on, in registration order, so after the digest, on the bot's own thread and with no database transaction open. A failing or panicking digest does not stop the cards. |
+| E6 | **Outcome.** `Done` records the day, so the job is not called again that day, also after a restart. An error means it is called again after 10 minutes. `send` returns `Done` once it has run, also when nothing was due, when Telegram rejected a card and when the job stopped early (R14). It returns an error only when the database fails before anything is sent. It never returns `NothingYet`. |
+| E7 | **Owner's chat.** The owner's private chat id is `Learn::owner_id`, from `TELEGRAM_OWNER_ID`. |
 | E8 | **Statuses.** Keep, Skip and Know it go through `ConceptRepository::set_status`, and can change after a card exists. The current status is the truth. |
 | E9 | **Smoke run.** The compose file sets `TELEGRAM_OWNER_ID: "1"` (Alice) and `LEARN_DAILY_HOUR: "0"`. |
-| E10 | **Shared edits, all made by `vocab_digest`.** The `learn-core` and `learn-graph` dependencies of `telegram`, `BotError::Graph`, the Dockerfile change, and in the tests `World`'s clock, owner and daily jobs and the switch that makes `FakeTelegramApi` fail a send or an edit. This track makes none of them. |
+| E10 | **Shared edits, all already in `main`.** The `learn-core` and `learn-graph` dependencies of `telegram`, `BotError::Graph`, the Dockerfile change, and in the tests `World`'s clock, `learn()`, `owner_routes()`, `daily_jobs()`, `run_bot(...)` and `FakeTelegramApi`'s `fail_rich_send(nth, failure)` and `refuses_edits`. This track makes none of them. |
 
 ## Feature map  (agreed)
 Source: [features.mmd](features.mmd)
@@ -107,7 +104,7 @@ Gotchas:
 - An edited message does not prove the grade was stored: send `/review` afterwards, or read the ranking.
 - `HttpTelegramApi` treats an error status on an edit as success, so a rejected edit is silent. The smoke spec reads the edited message back from the fake Telegram.
 - The job runs once a day. A concept kept after it ran gets its card the next morning, and `/review` does not make one, so an empty chat right after Keep is correct.
-- `Done` does not prove the cards arrived: failed sends are only logged. Read the chat.
+- `Done` does not prove the cards arrived: a rejected card and a job that stopped early are only logged. Read the chat.
 - Smoke: every table is reset between tests, so the cards job runs in the first polling round of each scenario, and only once. `givenDueCard` must be the scenario's first step. If the bot's 30 s poll happens to end between the reset and that insert, the job has already run and the card does not arrive; the window is the time of one insert.
 - The smoke transcript replaces dates with `<date>`, so exact due days are proved in the Rust specs only.
 - Worktrees share one Compose project: don't run the smoke suite while `vocab_digest` runs it.
@@ -166,7 +163,7 @@ The pairs that are not drawn:
 | Waiting for its day | the daily job or `/review` | not sent |
 | Waiting for its day | a tap on an older copy that still has buttons | refused with an alert, that copy is brought up to date |
 | Card due | a tap on an older copy that still has buttons | counts as today's grade |
-| Card due | the daily job made the card, but the send failed | stays due; `/review` or tomorrow's job sends it |
+| Card due | the send failed, or the job stopped before this card | stays due; `/review` or tomorrow's job sends it |
 | Kept, no card / Waiting / Card due | you stop keeping the concept | Set aside |
 | Set aside | the daily job or `/review` | not sent, no card made |
 | Set aside | a tap on a copy that still has buttons | refused with an alert, the buttons go away |
@@ -175,8 +172,8 @@ The pairs that are not drawn:
 Marks: none. No state breaks an invariant below.
 
 ## Flow  (agreed)
-Sending cards. New cards are made before the due ones are read, so they go out in the same run. A failed send is logged and the loop
-goes on. Source: [flow-1.mmd](flow-1.mmd)
+Sending cards. New cards are made before the due ones are read, so they go out in the same run. A card Telegram rejects is
+logged and skipped; any other failed send is logged and ends the loop. Source: [flow-1.mmd](flow-1.mmd)
 
 ```
  ┌───────────────────────────┐ ┌──────────────────┐              ┌──────────────────────┐  ┌───────────────┐
@@ -207,12 +204,20 @@ goes on. Source: [flow-1.mmd](flow-1.mmd)
                ┆                         ┆ due(today)                        ┆                     ┆
                ┆                         ────────────────────────────────────►                     ┆
                ┆                         ┆                                   ┆                     ┆
-               ┆                       ┌─────────────────────────────────────────────────────────────┐
-               ┆                       │[loop] each due card                                         │
-               ┆                       │ ┆ send_rich_message(card, 3 buttons)┆                     ┆ │
-               ┆                       │ ──────────────────────────────────────────────────────────► │
-               ┆                       │ ┆                                   ┆                     ┆ │
-               ┆                       └─────────────────────────────────────────────────────────────┘
+               ┆                     ┌───────────────────────────────────────────────────────────────┐
+               ┆                     │[loop] each due card                                           │
+               ┆                     │   ┆ send_rich_message(card, 3 buttons)┆                     ┆ │
+               ┆                     │   ──────────────────────────────────────────────────────────► │
+               ┆                     │   ┆                                   ┆                     ┆ │
+               ┆                     │ ┌────────────────────────────────────────┐                  ┆ │
+               ┆                     │ │[opt] fails, and not a rejected message │                  ┆ │
+               ┆                     │ │ ┆ log, stop the loop                ┆  │                  ┆ │
+               ┆                     │ │ ┆────────────────────┐              ┆  │                  ┆ │
+               ┆                     │ │ ◄────────────────────┘              ┆  │                  ┆ │
+               ┆                     │ │ ┆                                   ┆  │                  ┆ │
+               ┆                     │ └────────────────────────────────────────┘                  ┆ │
+               ┆                     │   ┆                                   ┆                     ┆ │
+               ┆                     └───────────────────────────────────────────────────────────────┘
                ┆                         ┆                                   ┆                     ┆
                ┆                       ┌─────────────────────────────────────────────────────────────┐
                ┆                       │[opt] /review and nothing due                                │
@@ -294,15 +299,16 @@ Source: [structure.mmd](structure.mmd)
                                                      └──────────┐   ┌───────────────┘
                                                                 │   │
                                                                 ▼   ▼
-                                                  ┌──────────────────────────────┐
-                                                  │          CardReview          │
-                                                  ├──────────────────────────────┤
-                                                  │ NEW telegram/learn/review.rs │
-                                                  ├──────────────────────────────┤
-                                                  │ send(today) JobOutcome       │
-                                                  │ review(OwnerCommand)         │
-                                                  │ grade(OwnerTap)              │
-                                                  └──────────────────────────────┘
+                                              ┌───────────────────────────────────────┐
+                                              │              CardReview               │
+                                              ├───────────────────────────────────────┤
+                                              │ NEW telegram/learn/review.rs          │
+                                              │ built from Learn by job, command, tap │
+                                              ├───────────────────────────────────────┤
+                                              │ send(today) JobOutcome                │
+                                              │ review(OwnerCommand)                  │
+                                              │ grade(OwnerTap)                       │
+                                              └───────────────────────────────────────┘
                                                             │   │   │   │
                    ┌────────────────────────────────────────┘   │   │   └──────────────────────────────────────────────────┐
                    │                                     ┌──────┘   └─────────────────────────┐                            │
@@ -345,11 +351,12 @@ learn/
     ├── src/sightings.rs
     ├── src/lib.rs
     └── tests/
-telegram/                                       as vocab_digest leaves it
+telegram/
 ├── src/main.rs
-├── src/learn/mod.rs
+├── src/learn/mod.rs                            already has pub mod review
+├── src/learn/review.rs                         empty
 └── tests/specs/learn/
-e2e/smoke/src/                                  as vocab_digest leaves it
+e2e/smoke/src/
 ├── main/kotlin/split/e2e/smoke/BotDatabase.kt
 └── smoke/kotlin/split/e2e/smoke/
 ```
@@ -357,7 +364,7 @@ e2e/smoke/src/                                  as vocab_digest leaves it
 After. Source: [files-after.mmd](files-after.mmd)
 
 ```
-learn/                                                   part 1
+learn/                                                   part 1, merged
 ├── core/
 │   ├── src/html.rs                                      CHANGED adds render_reviewed_card
 │   ├── src/schedule.rs                                  CHANGED a new card is due the same day
@@ -371,11 +378,14 @@ learn/                                                   part 1
     ├── tests/cards.rs                                   NEW
     └── tests/reviews.rs                                 NEW
 telegram/                                                part 2
-├── src/learn/review.rs                                  NEW CardReview
-├── src/learn/mod.rs                                     CHANGED one line, pub mod review
-├── src/main.rs                                          CHANGED builds CardReview, three wiring lines
+├── src/learn/review.rs                                  CHANGED was empty, holds CardReview
+├── src/learn/mod.rs                                     CHANGED holds the shared text cut
+├── src/learn/digest.rs                                  CHANGED uses it
+├── src/main.rs                                          CHANGED three wiring lines
 ├── tests/specs/learn/mod.rs                             CHANGED one line
-└── tests/specs/learn/card_review.rs                     NEW
+├── tests/specs/learn/card_review.rs                     NEW
+└── tests/specs/support/fake_api.rs                      CHANGED can reject a card
+deploy/README.md                                         CHANGED daily cards and /review
 e2e/smoke/src/                                           part 2
 ├── main/kotlin/split/e2e/smoke/BotDatabase.kt           CHANGED givenDueCard
 ├── test/kotlin/split/e2e/smoke/BotDatabaseSpec.kt       CHANGED
@@ -396,7 +406,9 @@ Making a card, in the daily job:
 | R3 | yes | yes | any | no second card |
 | R4 | no | any | any | no card |
 
-The card's front is `What is “<term>”?`. Its back is the definition, then the example on a new line; a blank example is left out. Both are stored when the card is made.
+The card's front is `What is “<term>”?`. Its back is the definition, then the example on a new line; a blank example is left out. Both are stored in full when the card is made.
+
+When a card is rendered, sent or redrawn, the definition and the example are each cut to 1,000 characters, by the helper the digest uses: 1,000 characters stay as they are, 1,001 become 999 and `…`. A stored back is split at its first line break to tell the two apart, so a card's answer never shows more than 2,001 characters, whatever is stored.
 
 Sending:
 
@@ -421,10 +433,14 @@ Failures:
 
 | ID | what fails | result |
 |----|------|--------|
-| R14 | sending one or more cards | logged; the other cards are still sent; the daily job is still `Done`. The failed cards stay due and come with `/review` or tomorrow's job |
+| R14a | sending a card: Telegram rejects the message itself (`Refusal::is_about_the_message`) | logged; the job goes on with the next card and is `Done` |
+| R14b | sending a card: anything else (Telegram unreachable, a timeout, a rate limit, chat not found) | logged; the job stops at once, does not try the remaining cards, and is still `Done`, so nothing is tried again that day and the job sends nothing twice |
+| R14c | either of these in `/review` | the same: a rejected card is skipped, anything else stops the rest |
 | R15 | editing the message after the grade is stored | the grade stays; the old buttons are still there, and the next tap on them falls under R11, which repairs the message |
 | R16 | storing the grade | neither the review nor the card changes; the message keeps its buttons, so the tap can be repeated |
 | R17 | the database in the daily job, before anything is sent | the job returns the error and sends nothing; the next call, 10 minutes later, fills the day up to 5 cards, not beyond, and sends |
+
+In all three R14 rows the cards that did not go out stay due, for `/review` or the next morning.
 
 Examples, with today = 2026-12-28:
 - X1 (new card): kept on 12-28 at 06:00, before the job at 07:00: made, due and sent on 12-28 at 07:00. Kept at 09:00: made, due and sent on 12-29 at 07:00.
@@ -472,7 +488,10 @@ Places: **graph** = `learn/graph/tests/{cards,reviews}.rs`, **core** = `learn/co
 | states table | set aside, kept again | 2 | chat | `a concept kept again continues where its card was` |
 | R13 | unknown card | 2 | chat, cases: missing id, unknown grade, no grade | `a tap on a card that does not exist says so` |
 | X8 | day boundary | 1 | graph, `record` at each instant | `a card can be graded from midnight UTC of its due day` |
-| R14, E6 | failed send | 2 | chat, the fake fails the first send; the outcome is `Done`, and `/review` brings the card | `one card that can not be sent does not hold back the others` |
+| R14a, R14c, E6 | rejected card | 2 | chat, the fake rejects the first of three cards; once through the job, where the outcome is `Done`, once through `/review` | `a card telegram rejects does not hold back the others` |
+| R14b, E6 | Telegram fails | 2 | chat, three due cards and the second send fails, one case each for unreachable, a lost answer and a 429: one attempt after the first card and no more, the day is recorded, no further attempt 10 minutes later, and `/review` brings the unsent cards | `the cards job stops for the day when telegram can not be reached` |
+| R14b, R14c | Telegram fails during `/review` | 2 | chat, the first of three sends fails: no further attempt | `review stops when telegram can not be reached` |
+| R1, long text | cut texts | 2 | chat, 1,000 and 1,001 characters for the definition and for the example, in a sent and in a graded card; the stored back is unchanged | `a long answer is cut when the card is shown` |
 | R15, flow 2 | failed edit | 2 | chat, the fake fails one edit; the grade is stored, the next tap falls under R11 | `a grade survives a failed edit and the next tap repairs the message` |
 | R16, I4 | store fails | 1 | graph, a trigger in the test database rejects the card update | `a review that can not move its card is not stored` |
 | R17, E6 | database fails | 2 | chat, a trigger in the test database rejects new cards, then is dropped | `a daily job that fails in the database sends nothing and can run again` |
@@ -488,7 +507,8 @@ Places: **graph** = `learn/graph/tests/{cards,reviews}.rs`, **core** = `learn/co
 | spoiler | covered on a phone | 2 | by eye: only a Telegram client draws spoilers | none |
 
 - I1 is an exhaustive loop, not a property-based test: the space is small, and the workspace has no property-test library.
-- The chat specs build `CardReview`, `DailyJobs` and `OwnerRoutes` from `World`'s fields inside `card_review.rs`, as `docs/test-fixture-conventions.md` allows for a single handler, so `World` itself is not changed.
+- `FakeTelegramApi::refuse_concept` recognises only a digest message today; it learns to recognise a card as well.
+- `World` itself is not changed. `card_review.rs` adds the three registrations to `w.owner_routes()` and `w.daily_jobs()` and starts that bot with `w.run_bot(...)`, so the chat specs go through the real polling loop and routes, and the digest specs keep their transcripts.
 - The smoke spec may not query the database (`SourceRulesSpec`), so `BotDatabase` gets one setup method, `givenDueCard(term, definition)`, which inserts a kept concept and a card due today, with a unit test in `BotDatabaseSpec`.
 - Existing tests that change on purpose: `a_new_card_starts_on_the_first_step` in `learn/core/tests/schedule.rs` now asserts a due day of tomorrow; it becomes today.
 - Part 1 finishes with `cargo test`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`. Part 2 adds `./gradlew check` and `./gradlew :e2e:smoke:test`, the last one only while no other worktree runs it.
@@ -507,3 +527,6 @@ None open. Decided by the lead agent's review:
 - [x] Q10. resolved: a mistaken tap can not be undone.
 - [x] Q11. resolved: `/review` is not in the bot's command menu.
 - [x] Q12. resolved: days are UTC.
+- [x] Q13. resolved after the first review of part 2: when Telegram can not be reached, the cards job stops for the day instead of trying every card (30 s each) or retrying later (duplicates). See R14.
+- [x] Q14. resolved: definition and example are cut to 1,000 characters each when a card is rendered, with the digest's helper.
+- [x] Q15. resolved: `deploy/README.md` covers the daily cards and `/review`.

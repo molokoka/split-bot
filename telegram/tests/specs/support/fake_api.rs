@@ -94,7 +94,9 @@ impl FakeTelegramApi {
             return None;
         };
         let refused = self.refused_concepts.borrow();
-        let term = refused.keys().find(|it| html.contains(&format!("<h3>{it}</h3>")))?;
+        let term = refused
+            .keys()
+            .find(|it| html.contains(&format!("<h3>{it}</h3>")) || html.contains(&format!("<b>What is “{it}”?</b>")))?;
         refused.get(term).cloned()
     }
 
