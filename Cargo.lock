@@ -268,6 +268,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "learn-graph"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "split-storage",
+ "tempfile",
+ "thiserror",
+ "time",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"

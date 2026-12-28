@@ -11,7 +11,7 @@ pub struct Migration {
     pub sql: &'static str,
 }
 
-pub const MIGRATIONS: [Migration; 3] = [
+pub const MIGRATIONS: [Migration; 4] = [
     Migration {
         version: "1",
         description: "init",
@@ -29,6 +29,12 @@ pub const MIGRATIONS: [Migration; 3] = [
         description: "add split flow state",
         script: "V3__add_split_flow_state.sql",
         sql: include_str!("../migrations/V3__add_split_flow_state.sql"),
+    },
+    Migration {
+        version: "4",
+        description: "add vocabulary graph",
+        script: "V4__add_vocabulary_graph.sql",
+        sql: include_str!("../migrations/V4__add_vocabulary_graph.sql"),
     },
 ];
 
