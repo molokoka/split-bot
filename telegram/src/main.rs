@@ -19,6 +19,9 @@ use split_telegram::commands::{
 };
 use split_telegram::http_api::HttpTelegramApi;
 use split_telegram::identity::IdentityResolver;
+use split_telegram::learn::daily::{DailyJobs, daily_hour};
+use split_telegram::learn::owner::{OwnerRoutes, owner_id};
+use split_telegram::learn::{Learn, digest, rank};
 use split_telegram::poll::{PollLoop, PollOutcome, Shutdown, telegram_api_base_url};
 use split_telegram::router::{
     CallbackContext, CallbackHandler, CallbackRouting, CommandContext, CommandHandler, CommandRouter, DmCommandContext,
@@ -28,6 +31,7 @@ use split_telegram::splitflow::{
     SplitDraftReplyHandler, SplitFlowCallbackHandler, SplitFlowReplyHandler, SplitFlowStarter, SplitState,
     SplitStateStore,
 };
+use time::OffsetDateTime;
 
 fn required_env(name: &str) -> anyhow::Result<String> {
     std::env::var(name).map_err(|_| anyhow!("{name} environment variable is required"))
@@ -52,6 +56,8 @@ fn on_dm<C: 'static>(command: Rc<C>, handle: fn(&C, &DmCommandContext) -> BotRes
 fn main() -> anyhow::Result<()> {
     let bot_token = required_env("TELEGRAM_BOT_TOKEN")?;
     let bot_username = required_env("TELEGRAM_BOT_USERNAME")?;
+    let owner_id = owner_id(|name| std::env::var(name).ok())?;
+    let daily_hour = daily_hour(|name| std::env::var(name).ok())?;
 
     // As PID 1 the process gets no default SIGTERM action, so without this every pod stop waits out the grace period.
     let shutdown = Shutdown::new();
@@ -328,7 +334,7 @@ fn main() -> anyhow::Result<()> {
     .into_iter()
     .collect();
 
-    let router = CommandRouter::new(identity_resolver.clone(), handlers)
+    let mut router = CommandRouter::new(identity_resolver.clone(), handlers)
         .with_callbacks(CallbackRouting {
             flow_handler: Some(on_callback(
                 Rc::new(split_flow_callback_handler),
@@ -345,7 +351,27 @@ fn main() -> anyhow::Result<()> {
             )),
         })
         .with_group_join_handler(on_join(start_command.clone(), StartCommand::welcome_new_group));
+    let learn = owner_id.map(|owner_id| Learn {
+        db: db.clone(),
+        telegram_api: telegram_api.clone(),
+        clock: Rc::new(OffsetDateTime::now_utc),
+        owner_id,
+    });
+    if let Some(learn) = &learn {
+        router = router.with_owner_routes(
+            OwnerRoutes::new(learn)
+                .on_command("rank", rank::command(learn))
+                .on_callback(digest::CALLBACK_PREFIX, digest::tap(learn)),
+        );
+    }
     let mut poll_loop = PollLoop::new(telegram_api.clone(), router).with_shutdown(shutdown);
+    if let Some(learn) = &learn {
+        poll_loop = poll_loop.with_daily_jobs(DailyJobs::new(learn).every_day(
+            digest::DIGEST_JOB,
+            daily_hour,
+            digest::job(learn),
+        ));
+    }
 
     // The e2e overlay relies on the process exiting when Telegram can't be reached at startup.
     telegram_api

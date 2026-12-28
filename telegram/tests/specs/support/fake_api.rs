@@ -1,10 +1,18 @@
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 
 use split_telegram::api::{
-    ApiError, ApiResult, BotCommand, InlineKeyboardMarkup, InputRichMessage, TelegramApi, TgChatMember, TgUpdate,
+    ApiError, ApiResult, BotCommand, InlineKeyboardMarkup, InputRichMessage, Refusal, TelegramApi, TgChatMember,
+    TgUpdate,
 };
 
 use super::transcript::{ChatEvent, button_label_on};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendFailure {
+    Unreachable,
+    AnswerLost,
+}
 
 // Records every send/edit/delete in order, so a spec can render the chat rather than sift parallel lists.
 pub struct FakeTelegramApi {
@@ -26,6 +34,10 @@ pub struct FakeTelegramApi {
     pub get_updates_offsets: RefCell<Vec<Option<i64>>>,
     pub get_updates_timeouts: RefCell<Vec<u32>>,
     pub set_my_commands_calls: RefCell<Vec<Vec<BotCommand>>>,
+    pub send_failure: Cell<Option<(usize, SendFailure)>>,
+    pub refused_concepts: RefCell<HashMap<String, Refusal>>,
+    pub rich_send_attempts: Cell<usize>,
+    pub refuses_edits: Cell<bool>,
     next_message_id: Cell<i64>,
 }
 
@@ -49,6 +61,10 @@ impl Default for FakeTelegramApi {
             get_updates_offsets: RefCell::default(),
             get_updates_timeouts: RefCell::default(),
             set_my_commands_calls: RefCell::default(),
+            send_failure: Cell::default(),
+            refused_concepts: RefCell::default(),
+            rich_send_attempts: Cell::default(),
+            refuses_edits: Cell::default(),
             next_message_id: Cell::new(1),
         }
     }
@@ -59,6 +75,37 @@ impl FakeTelegramApi {
         let id = self.next_message_id.get();
         self.next_message_id.set(id + 1);
         id
+    }
+
+    pub fn fail_rich_send(&self, nth_from_now: usize, failure: SendFailure) {
+        self.send_failure.set(Some((nth_from_now, failure)));
+    }
+
+    pub fn refuse_concept(&self, term: &str, refusal: Refusal) {
+        self.refused_concepts.borrow_mut().insert(term.to_string(), refusal);
+    }
+
+    pub fn accept_every_concept(&self) {
+        self.refused_concepts.borrow_mut().clear();
+    }
+
+    fn refusal_of(&self, rich_message: &InputRichMessage) -> Option<Refusal> {
+        let InputRichMessage::Html(html) = rich_message else {
+            return None;
+        };
+        let refused = self.refused_concepts.borrow();
+        let term = refused.keys().find(|it| html.contains(&format!("<h3>{it}</h3>")))?;
+        refused.get(term).cloned()
+    }
+
+    fn failure_of_this_send(&self) -> Option<SendFailure> {
+        match self.send_failure.take()? {
+            (1, failure) => Some(failure),
+            (nth, failure) => {
+                self.fail_rich_send(nth - 1, failure);
+                None
+            }
+        }
     }
 
     pub fn sent_messages(&self) -> Vec<(i64, String)> {
@@ -169,6 +216,14 @@ impl TelegramApi for FakeTelegramApi {
         rich_message: &InputRichMessage,
         keyboard: Option<&InlineKeyboardMarkup>,
     ) -> ApiResult<i64> {
+        self.rich_send_attempts.set(self.rich_send_attempts.get() + 1);
+        if let Some(refusal) = self.refusal_of(rich_message) {
+            return Err(refusal.into());
+        }
+        let failure = self.failure_of_this_send();
+        if failure == Some(SendFailure::Unreachable) {
+            return Err(ApiError::Other("simulated unreachable Telegram".into()));
+        }
         self.sent_rich_messages
             .borrow_mut()
             .push((chat_id, rich_message.clone()));
@@ -181,7 +236,10 @@ impl TelegramApi for FakeTelegramApi {
             keyboard: keyboard.cloned(),
             is_force_reply: false,
         });
-        Ok(message_id)
+        match failure {
+            Some(SendFailure::AnswerLost) => Err(ApiError::Other("simulated lost answer".into())),
+            _ => Ok(message_id),
+        }
     }
 
     fn edit_message_text(
@@ -211,6 +269,9 @@ impl TelegramApi for FakeTelegramApi {
         rich_message: &InputRichMessage,
         keyboard: Option<&InlineKeyboardMarkup>,
     ) -> ApiResult<()> {
+        if self.refuses_edits.get() {
+            return Err(ApiError::Other("simulated refused edit".into()));
+        }
         self.edited_rich_messages
             .borrow_mut()
             .push((chat_id, message_id, rich_message.clone()));

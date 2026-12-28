@@ -10,3 +10,5 @@
 !telegram/Cargo.toml
 !telegram/src
 !learn/*/Cargo.toml
+!learn/core/src
+!learn/graph/src

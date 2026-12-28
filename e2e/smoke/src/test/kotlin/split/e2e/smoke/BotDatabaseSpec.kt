@@ -5,6 +5,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldEndWith
 import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.string.shouldStartWith
 import kotlinx.serialization.json.JsonPrimitive
@@ -58,6 +59,27 @@ class BotDatabaseSpec :
 
             db.query("SELECT 1 AS a") shouldBe listOf(mapOf("a" to JsonPrimitive(1)))
             db.query("SELECT a FROM empty").shouldBeEmpty()
+        }
+
+        "candidates and their usage are added in one transaction, with quotes escaped" {
+            val (db, runner) = database()
+
+            db.addCandidates(
+                VocabularyCandidate("lock-file", "lock file", "Records what's installed.", "In CI.", usage = 3),
+                VocabularyCandidate("npm-ci", "npm ci", "Installs.", "In CI.", usage = 1),
+            )
+
+            val command = runner.commands.single()
+            command.dropLast(1) shouldBe
+                EXEC.split(" ") + listOf("sqlite3", "-bail", "-cmd", ".timeout 5000", "/data/split.db")
+            val sql = command.last()
+            sql shouldStartWith "BEGIN;"
+            sql shouldContain "'lock-file', 'lock file', 'Records what''s installed.', 'In CI.', 1, 'candidate'"
+            sql shouldContain "INSERT INTO sighting"
+            sql shouldContain "'asked', 3"
+            sql shouldContain "'npm-ci', 'npm ci'"
+            sql shouldContain "'asked', 1"
+            sql shouldEndWith "COMMIT;"
         }
 
         "a failed exec fails naming the command" {

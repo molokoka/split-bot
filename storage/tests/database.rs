@@ -74,6 +74,8 @@ fn migrates_a_fresh_database_file_and_applies_wal_foreign_key_busy_timeout_pragm
         vec![
             "card",
             "concept",
+            "daily_run",
+            "digest_entry",
             "edge",
             "expense",
             "expense_share",
@@ -175,7 +177,47 @@ fn adds_the_vocabulary_graph_to_the_kotlin_database_without_touching_its_history
     let after = history(&db);
     assert_eq!(after[..3], before);
     assert_eq!(after[3].4, "V4__add_vocabulary_graph.sql");
-    assert_eq!(after.len(), 4);
+    assert_eq!(after.len(), MIGRATIONS.len());
+}
+
+#[test]
+fn the_vocabulary_survives_the_digest_migration() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("split.db");
+    let old = Connection::open(&path).unwrap();
+    migrate(&old, &MIGRATIONS[..4]).unwrap();
+    old.execute_batch(
+        "INSERT INTO concept VALUES ('npm-ci', 'npm ci', 'Installs.', 'In CI.', 2, 'kept', '2026-12-26');
+         INSERT INTO sighting VALUES ('npm-ci', 's1', '/split', '2026-12-26', 'asked', 3);",
+    )
+    .unwrap();
+    let vocabulary = |db: &Connection| -> (String, String, i64) {
+        db.query_row(
+            "SELECT term, status, usage FROM concept INNER JOIN concept_rank ON concept = slug",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap()
+    };
+    let before = vocabulary(&old);
+    drop(old);
+
+    let db = connect_database(path.to_str().unwrap()).unwrap();
+
+    assert_eq!(vocabulary(&db), before);
+    assert_eq!(history(&db)[4].4, "V5__add_digest_and_daily_run.sql");
+    db.execute("INSERT INTO digest_entry VALUES ('2026-12-28', 1, 'npm-ci', 0)", [])
+        .unwrap();
+    db.execute("INSERT INTO daily_run VALUES ('digest', '2026-12-28')", [])
+        .unwrap();
+    let refused = [
+        "INSERT INTO digest_entry VALUES ('2026-12-28', 1, 'npm-ci', 0)",
+        "INSERT INTO digest_entry VALUES ('2026-12-28', 2, 'missing', 0)",
+        "INSERT INTO digest_entry VALUES ('2026-12-28', 2, 'npm-ci', 2)",
+        "INSERT INTO daily_run VALUES ('digest', '2026-12-28')",
+    ]
+    .map(|sql| db.execute(sql, []).is_err());
+    assert_eq!(refused, [true; 4]);
 }
 
 #[test]
@@ -290,7 +332,13 @@ fn applies_only_the_migrations_a_database_is_missing() {
     let versions: Vec<(i64, String)> = history(&db).into_iter().map(|row| (row.0, row.1)).collect();
     assert_eq!(
         versions,
-        vec![(1, "1".into()), (2, "2".into()), (3, "3".into()), (4, "4".into())]
+        vec![
+            (1, "1".into()),
+            (2, "2".into()),
+            (3, "3".into()),
+            (4, "4".into()),
+            (5, "5".into())
+        ]
     );
     assert!(schema_sql(&db, "split_flow_state").is_some());
     let kept: String = db

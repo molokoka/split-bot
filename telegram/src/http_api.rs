@@ -1,14 +1,13 @@
 use std::time::Duration;
 
 use serde::Serialize;
-use serde::de::DeserializeOwned;
 use ureq::Agent;
 
 use crate::api::{
     AnswerCallbackQueryRequest, ApiResult, BotCommand, DeleteMessageRequest, EditMessageTextRequest,
     EditRichMessageRequest, ForceReply, GetChatAdministratorsResponse, GetUpdatesResponse, InlineKeyboardMarkup,
-    InputRichMessage, MessageResponse, SendForceReplyRequest, SendMessageRequest, SendRichMessageRequest,
-    SetMyCommandsRequest, TelegramApi, TgChatMember, TgUpdate,
+    InputRichMessage, MessageResponse, Refusal, ResponseStatus, SendForceReplyRequest, SendMessageRequest,
+    SendRichMessageRequest, SetMyCommandsRequest, TelegramApi, TgChatMember, TgUpdate,
 };
 
 pub const DEFAULT_TELEGRAM_API_BASE_URL: &str = "https://api.telegram.org";
@@ -49,12 +48,17 @@ impl HttpTelegramApi {
         Ok(response.body_mut().read_to_string()?)
     }
 
-    fn post_for<T: DeserializeOwned>(&self, method: &str, request: &impl Serialize) -> ApiResult<T> {
-        Ok(serde_json::from_str(&self.post(method, request)?)?)
-    }
-
     fn sent_message_id(&self, method: &str, request: &impl Serialize) -> ApiResult<i64> {
-        Ok(self.post_for::<MessageResponse>(method, request)?.result.message_id)
+        let reply = self.post(method, request)?;
+        let status: ResponseStatus = serde_json::from_str(&reply)?;
+        if !status.ok {
+            return Err(Refusal {
+                code: status.error_code,
+                reason: status.description,
+            }
+            .into());
+        }
+        Ok(serde_json::from_str::<MessageResponse>(&reply)?.result.message_id)
     }
 }
 

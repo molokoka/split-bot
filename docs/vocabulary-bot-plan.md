@@ -111,6 +111,13 @@ Days are UTC dates. A slug is the concept's identity: lowercase, letters, digits
 | `card` | concept, kind, front, back, step, due_day, created_day | kind: `recognition`, `production`, `contrast` |
 | `review` | card, reviewed_at, grade | grade: `again`, `good`, `easy` |
 
+V5 adds two tables:
+
+| Table | Columns | Notes |
+| -- | -- | -- |
+| `digest_entry` | day, position, concept, confirmed | unique per (day, position); one row per concept picked for a day, five at most; confirmed: `1` once Telegram accepted that concept's message, else `0` |
+| `daily_run` | job, day | unique per (job, day); a row means the job is done for that day, for `digest` that every concept of that day was confirmed or rejected by Telegram |
+
 View `concept_rank`, one row per concept:
 
 | Column | Meaning |
@@ -134,7 +141,7 @@ concept's status or overwrites my decisions.
 
 * Messages are rich messages in the `html` form of `InputRichMessage`.
 * Buttons go in `reply_markup` as an inline keyboard, the way the bot already sends them.
-* Digest: one message a day, a `<details>` block per candidate, buttons Keep / Skip / Know it.
+* Digest: one message per candidate, five a day at most, buttons Keep / Skip / Know it.
 * Card: the question, then the answer in `<tg-spoiler>`, buttons Again / Good / Easy.
 * The bot answers one Telegram account, set by an environment variable.
 

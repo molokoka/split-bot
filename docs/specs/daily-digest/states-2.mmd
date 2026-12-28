@@ -1,0 +1,11 @@
+stateDiagram-v2
+  direction LR
+  state "Not shown BREAKS 3" as Unseen
+  state "Shown, undecided" as Undecided
+  state "Decided BREAKS 2" as Decided
+  [*] --> Unseen: imported
+  Unseen --> Unseen: rejected, tomorrow again
+  Unseen --> Undecided: confirmed
+  Undecided --> Decided: tap a button
+  Decided --> Decided: tap another
+  Decided --> [*]: left as is

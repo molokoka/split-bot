@@ -8,6 +8,7 @@ mod commands;
 mod decimal;
 mod http_api;
 mod identity_resolver;
+mod learn;
 mod message_formatting;
 mod poll_loop;
 mod seed;

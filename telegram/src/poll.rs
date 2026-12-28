@@ -1,9 +1,10 @@
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::api::TelegramApi;
+use crate::error::caught;
 use crate::http_api::DEFAULT_TELEGRAM_API_BASE_URL;
+use crate::learn::daily::DailyJobs;
 use crate::router::CommandRouter;
 use crate::text::kt_is_blank;
 
@@ -12,14 +13,6 @@ pub fn telegram_api_base_url(getenv: impl Fn(&str) -> Option<String>) -> String 
         .filter(|it| !kt_is_blank(it))
         .map(|it| it.trim_end_matches('/').to_string())
         .unwrap_or_else(|| DEFAULT_TELEGRAM_API_BASE_URL.to_string())
-}
-
-fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
-    payload
-        .downcast_ref::<String>()
-        .cloned()
-        .or_else(|| payload.downcast_ref::<&str>().map(|it| it.to_string()))
-        .unwrap_or_else(|| "panic".to_string())
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -81,6 +74,7 @@ pub struct PollLoop {
     router: CommandRouter,
     offset: Option<i64>,
     shutdown: Shutdown,
+    daily_jobs: Option<DailyJobs>,
 }
 
 impl PollLoop {
@@ -90,11 +84,17 @@ impl PollLoop {
             router,
             offset: None,
             shutdown: Shutdown::new(),
+            daily_jobs: None,
         }
     }
 
     pub fn with_shutdown(mut self, shutdown: Shutdown) -> Self {
         self.shutdown = shutdown;
+        self
+    }
+
+    pub fn with_daily_jobs(mut self, jobs: DailyJobs) -> Self {
+        self.daily_jobs = Some(jobs);
         self
     }
 
@@ -117,19 +117,16 @@ impl PollLoop {
             return self.stop();
         }
         for update in updates {
-            match catch_unwind(AssertUnwindSafe(|| self.router.handle_update(&update))) {
-                Ok(Ok(())) => {}
-                Ok(Err(error)) => eprintln!("Error handling update {}: {error}", update.update_id),
-                Err(payload) => eprintln!(
-                    "Error handling update {}: {}",
-                    update.update_id,
-                    panic_message(payload.as_ref())
-                ),
+            if let Err(message) = caught(|| self.router.handle_update(&update)) {
+                eprintln!("Error handling update {}: {message}", update.update_id);
             }
             self.offset = Some(update.update_id + 1);
             if self.shutdown.is_stopping() {
                 return self.stop();
             }
+        }
+        if let Some(jobs) = &mut self.daily_jobs {
+            jobs.run_due();
         }
         PollOutcome::Continue
     }

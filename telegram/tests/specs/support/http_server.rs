@@ -18,11 +18,15 @@ pub struct MockTelegram {
 
 impl MockTelegram {
     pub fn returning(body: &str) -> MockTelegram {
+        Self::returning_status("200 OK", body)
+    }
+
+    pub fn returning_status(status: &str, body: &str) -> MockTelegram {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base_url = format!("http://{}", listener.local_addr().unwrap());
         let requests = Arc::new(Mutex::new(Vec::new()));
         let recorded = requests.clone();
-        let body = body.to_string();
+        let (status, body) = (status.to_string(), body.to_string());
         thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(mut stream) = stream else { return };
@@ -51,7 +55,7 @@ impl MockTelegram {
                     body: String::from_utf8(request_body).unwrap(),
                 });
                 let response = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                     body.len(),
                     body
                 );

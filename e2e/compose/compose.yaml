@@ -20,6 +20,8 @@ services:
       TELEGRAM_BOT_TOKEN: e2e-dummy-token
       TELEGRAM_BOT_USERNAME: SplitE2EBot
       TELEGRAM_API_BASE_URL: http://fake-telegram:8081
+      TELEGRAM_OWNER_ID: "1"
+      LEARN_DAILY_HOUR: "0"
     volumes:
       - db:/data
     depends_on:

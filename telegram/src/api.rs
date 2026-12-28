@@ -1,4 +1,8 @@
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
+
+const BAD_REQUEST: i64 = 400;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ApiError {
@@ -8,6 +12,38 @@ pub enum ApiError {
     Http(#[from] ureq::Error),
     #[error(transparent)]
     Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    Refused(#[from] Refusal),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    pub code: Option<i64>,
+    pub reason: Option<String>,
+}
+
+impl Refusal {
+    pub fn is_about_the_message(&self) -> bool {
+        self.code == Some(BAD_REQUEST) && !self.is_chat_not_found()
+    }
+
+    fn is_chat_not_found(&self) -> bool {
+        self.reason
+            .as_ref()
+            .is_some_and(|it| it.to_lowercase().contains("chat not found"))
+    }
+}
+
+impl std::error::Error for Refusal {}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.code {
+            Some(code) => write!(f, "{code} ")?,
+            None => f.write_str("no code ")?,
+        }
+        f.write_str(self.reason.as_deref().unwrap_or("no reason given"))
+    }
 }
 
 pub type ApiResult<T> = Result<T, ApiError>;
@@ -214,6 +250,15 @@ pub struct AnswerCallbackQueryRequest<'a> {
     pub text: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub show_alert: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct ResponseStatus {
+    pub ok: bool,
+    #[serde(default)]
+    pub error_code: Option<i64>,
+    #[serde(default)]
+    pub description: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

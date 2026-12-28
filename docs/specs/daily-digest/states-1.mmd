@@ -1,0 +1,10 @@
+stateDiagram-v2
+  direction LR
+  state "Nothing sent yet" as Waiting
+  state "Some missing BREAKS 1" as Partly
+  state "Today is done" as Sent
+  [*] --> Waiting: new UTC day
+  Waiting --> Sent: hour passed [candidates]
+  Waiting --> Partly: Telegram fails
+  Partly --> Sent: rest tried later
+  Sent --> [*]: day ends

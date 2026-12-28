@@ -1,8 +1,7 @@
 use learn_core::html::{
-    Candidate, Card, Decision, Digest, Neighbour, Neighbourhood, RankRow, render_card, render_digest,
-    render_neighbourhood, render_rank,
+    Candidate, Card, Decision, Neighbour, Neighbourhood, RankRow, render_candidate, render_card, render_neighbourhood,
+    render_rank,
 };
-use time::macros::date;
 
 fn lock_file() -> Candidate {
     Candidate {
@@ -11,13 +10,6 @@ fn lock_file() -> Candidate {
         example: "package-lock.json pins zod.".into(),
         decision: None,
     }
-}
-
-fn digest(candidates: Vec<Candidate>) -> String {
-    render_digest(&Digest {
-        day: date!(2026 - 12 - 06),
-        candidates,
-    })
 }
 
 fn rank_row(term: &str) -> RankRow {
@@ -31,54 +23,42 @@ fn rank_row(term: &str) -> RankRow {
 }
 
 #[test]
-fn a_digest_has_a_numbered_details_block_per_candidate() {
-    let npm_ci = Candidate {
-        term: "npm ci".into(),
-        ..lock_file()
-    };
-
+fn a_concept_shows_its_term_definition_and_example() {
     assert_eq!(
-        digest(vec![lock_file(), npm_ci]),
-        "<h3>Concepts from 2026-12-06</h3>\n\
-         <details><summary>1. lock file</summary><p>Records exact versions.</p>\
-         <p><i>package-lock.json pins zod.</i></p></details>\n\
-         <details><summary>2. npm ci</summary><p>Records exact versions.</p>\
-         <p><i>package-lock.json pins zod.</i></p></details>"
+        render_candidate(&lock_file()),
+        "<h3>lock file</h3>\n<p>Records exact versions.</p>\n<p><i>package-lock.json pins zod.</i></p>"
     );
 }
 
 #[test]
-fn a_decided_candidate_shows_the_decision_in_its_summary() {
-    let summary_of = |decision| {
-        let html = digest(vec![Candidate {
+fn a_concept_without_an_example_has_no_example_line() {
+    for example in ["", " ", "\n"] {
+        let html = render_candidate(&Candidate {
+            example: example.into(),
+            ..lock_file()
+        });
+
+        assert_eq!(
+            html, "<h3>lock file</h3>\n<p>Records exact versions.</p>",
+            "{example:?}"
+        );
+    }
+}
+
+#[test]
+fn a_decided_concept_shows_the_decision_in_its_heading() {
+    for (decision, heading) in [
+        (Decision::Kept, "<h3>lock file — kept</h3>"),
+        (Decision::Skipped, "<h3>lock file — skipped</h3>"),
+        (Decision::Known, "<h3>lock file — known</h3>"),
+    ] {
+        let html = render_candidate(&Candidate {
             decision: Some(decision),
             ..lock_file()
-        }]);
-        let start = html.find("<summary>").unwrap() + "<summary>".len();
-        html[start..html.find("</summary>").unwrap()].to_string()
-    };
+        });
 
-    assert_eq!(summary_of(Decision::Kept), "1. lock file — <b>kept</b>");
-    assert_eq!(summary_of(Decision::Skipped), "1. lock file — <b>skipped</b>");
-    assert_eq!(summary_of(Decision::Known), "1. lock file — <b>known</b>");
-}
-
-#[test]
-fn a_candidate_without_an_example_has_no_example_paragraph() {
-    let html = digest(vec![Candidate {
-        example: " ".into(),
-        ..lock_file()
-    }]);
-
-    assert!(html.ends_with("<summary>1. lock file</summary><p>Records exact versions.</p></details>"));
-}
-
-#[test]
-fn a_digest_without_candidates_says_so() {
-    assert_eq!(
-        digest(vec![]),
-        "<h3>Concepts from 2026-12-06</h3>\n<p>No new concepts.</p>"
-    );
+        assert_eq!(html.lines().next(), Some(heading));
+    }
 }
 
 #[test]
@@ -102,6 +82,17 @@ fn line_breaks_inside_a_text_are_kept() {
     };
 
     assert!(render_card(&card).ends_with("<tg-spoiler>type: alias<br>interface: shape</tg-spoiler></p>"));
+
+    let concept = Candidate {
+        definition: "Pins versions.\nAlso hashes.".into(),
+        example: "npm ci\r\npnpm install".into(),
+        ..lock_file()
+    };
+
+    assert!(
+        render_candidate(&concept)
+            .ends_with("<p>Pins versions.<br>Also hashes.</p>\n<p><i>npm ci<br>pnpm install</i></p>")
+    );
 }
 
 #[test]
@@ -154,12 +145,12 @@ fn a_term_without_neighbours_says_so() {
 fn every_text_is_escaped() {
     let raw = "<b>&amp;";
     let messages = [
-        digest(vec![Candidate {
+        render_candidate(&Candidate {
             term: raw.into(),
             definition: raw.into(),
             example: raw.into(),
             decision: None,
-        }]),
+        }),
         render_card(&Card {
             front: raw.into(),
             back: raw.into(),

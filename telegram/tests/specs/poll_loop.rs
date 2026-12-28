@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -5,6 +6,7 @@ use split_telegram::BotError;
 use split_telegram::api::TelegramApi;
 use split_telegram::api::{TgChat, TgMessage, TgUpdate, TgUser};
 use split_telegram::commands::{HELP_TEXT, HelpCommand};
+use split_telegram::learn::daily::{DailyJob, DailyJobs, JobOutcome};
 use split_telegram::poll::{PollLoop, PollOutcome, Shutdown};
 use split_telegram::router::{CommandHandler, CommandRouter};
 
@@ -146,4 +148,78 @@ fn a_shutdown_requested_between_polls_confirms_the_last_batch_and_stops_without_
     assert_eq!(w.api.sent_messages().len(), 1);
     assert_eq!(*w.api.get_updates_offsets.borrow(), vec![None, Some(5)]);
     assert_eq!(*w.api.get_updates_timeouts.borrow(), vec![30, 0]);
+}
+
+fn counting_job(runs: &Rc<Cell<u32>>) -> DailyJob {
+    let runs = runs.clone();
+    Box::new(move |_| {
+        runs.set(runs.get() + 1);
+        Ok(JobOutcome::NothingYet)
+    })
+}
+
+#[test]
+fn a_failing_daily_job_stops_neither_the_updates_nor_the_other_jobs() {
+    let w = World::new();
+    let runs = Rc::new(Cell::new(0));
+    let failing: DailyJob = Box::new(|_| Err(BotError::Invalid("simulated failure".into())));
+    let panicking: DailyJob = Box::new(|_| panic!("simulated panic"));
+    let jobs = DailyJobs::new(&w.learn())
+        .every_day("failing", 0, failing)
+        .every_day("panicking", 0, panicking)
+        .every_day("good", 0, counting_job(&runs));
+    let mut poll_loop = PollLoop::new(w.api.clone(), router(&w, vec![])).with_daily_jobs(jobs);
+
+    for id in 1..=2 {
+        *w.api.updates_to_return.borrow_mut() = vec![an_update(id, "/help")];
+        assert_eq!(poll_loop.poll_once(30), PollOutcome::Continue);
+    }
+
+    assert_eq!(runs.get(), 2);
+    assert_eq!(w.api.sent_messages().len(), 2);
+    assert_eq!(poll_loop.offset(), Some(3));
+}
+
+#[test]
+fn daily_jobs_are_skipped_once_a_stop_was_requested() {
+    let w = World::new();
+    let runs = Rc::new(Cell::new(0));
+    let shutdown = Shutdown::new();
+    let requester = shutdown.clone();
+    let stop: CommandHandler = Box::new(move |_| {
+        requester.request();
+        Ok(())
+    });
+    let jobs = DailyJobs::new(&w.learn()).every_day("good", 0, counting_job(&runs));
+    let mut poll_loop = PollLoop::new(w.api.clone(), router(&w, vec![("stop", stop)]))
+        .with_shutdown(shutdown)
+        .with_daily_jobs(jobs);
+
+    assert_eq!(poll_loop.poll_once(30), PollOutcome::Continue);
+    assert_eq!(runs.get(), 1);
+    *w.api.updates_to_return.borrow_mut() = vec![an_update(1, "/stop")];
+    assert_eq!(poll_loop.poll_once(30), PollOutcome::Stopped);
+    assert_eq!(runs.get(), 1);
+}
+
+#[test]
+fn a_stop_requested_while_a_daily_job_runs_waits_for_it() {
+    let w = World::new();
+    let shutdown = Shutdown::new();
+    let requester = shutdown.clone();
+    let may_exit_at_once = Rc::new(Cell::new(None));
+    let answer = may_exit_at_once.clone();
+    let job: DailyJob = Box::new(move |_| {
+        answer.set(Some(requester.request()));
+        Ok(JobOutcome::Done)
+    });
+    let jobs = DailyJobs::new(&w.learn()).every_day("job", 0, job);
+    let mut poll_loop = PollLoop::new(w.api.clone(), router(&w, vec![]))
+        .with_shutdown(shutdown)
+        .with_daily_jobs(jobs);
+
+    poll_loop.poll_once(30);
+
+    assert_eq!(may_exit_at_once.get(), Some(false));
+    assert_eq!(poll_loop.poll_once(30), PollOutcome::Stopped);
 }

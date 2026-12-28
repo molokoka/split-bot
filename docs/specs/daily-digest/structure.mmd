@@ -1,0 +1,33 @@
+classDiagram
+  class PollLoop["PollLoop CHANGED"] {
+    with_daily_jobs(jobs)
+  }
+  class CommandRouter["CommandRouter CHANGED"] {
+    with_owner_routes(routes)
+  }
+  class DailyJobs["DailyJobs NEW shared"] {
+    every_day(name, hour, job)
+    run_due()
+  }
+  class OwnerRoutes["OwnerRoutes NEW shared"] {
+    on_command(name, handler)
+    on_callback(prefix, handler)
+    handle(update) bool
+  }
+  class Digests["Digests NEW"] {
+    send(today)
+    tap(tap)
+  }
+  class RankCommand["RankCommand NEW"] {
+    handle(command)
+  }
+  class DailyRunRepository["DailyRunRepository NEW"]
+  class DigestRepository["DigestRepository NEW"]
+  PollLoop --> DailyJobs
+  PollLoop --> CommandRouter
+  CommandRouter --> OwnerRoutes
+  DailyJobs --> Digests
+  OwnerRoutes --> Digests
+  OwnerRoutes --> RankCommand
+  DailyJobs --> DailyRunRepository
+  Digests --> DigestRepository

@@ -1,5 +1,3 @@
-use time::Date;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decision {
     Kept,
@@ -13,12 +11,6 @@ pub struct Candidate {
     pub definition: String,
     pub example: String,
     pub decision: Option<Decision>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Digest {
-    pub day: Date,
-    pub candidates: Vec<Candidate>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,38 +41,21 @@ pub struct Neighbourhood {
     pub neighbours: Vec<Neighbour>,
 }
 
-pub fn render_digest(digest: &Digest) -> String {
-    let mut blocks = vec![format!("<h3>Concepts from {}</h3>", digest.day)];
-    if digest.candidates.is_empty() {
-        blocks.push("<p>No new concepts.</p>".to_string());
-    }
-    blocks.extend(
-        digest
-            .candidates
-            .iter()
-            .enumerate()
-            .map(|(index, it)| render_candidate(index + 1, it)),
-    );
-    blocks.join("\n")
-}
-
-fn render_candidate(number: usize, candidate: &Candidate) -> String {
+pub fn render_candidate(candidate: &Candidate) -> String {
     let decision = match candidate.decision {
         None => "",
-        Some(Decision::Kept) => " — <b>kept</b>",
-        Some(Decision::Skipped) => " — <b>skipped</b>",
-        Some(Decision::Known) => " — <b>known</b>",
+        Some(Decision::Kept) => " — kept",
+        Some(Decision::Skipped) => " — skipped",
+        Some(Decision::Known) => " — known",
     };
-    let example = if candidate.example.trim().is_empty() {
-        String::new()
-    } else {
-        format!("<p><i>{}</i></p>", escaped(&candidate.example))
-    };
-    format!(
-        "<details><summary>{number}. {}{decision}</summary><p>{}</p>{example}</details>",
-        escaped(&candidate.term),
-        escaped(&candidate.definition),
-    )
+    let mut lines = vec![
+        format!("<h3>{}{decision}</h3>", escaped(&candidate.term)),
+        format!("<p>{}</p>", escaped(&candidate.definition)),
+    ];
+    if !candidate.example.trim().is_empty() {
+        lines.push(format!("<p><i>{}</i></p>", escaped(&candidate.example)));
+    }
+    lines.join("\n")
 }
 
 pub fn render_card(card: &Card) -> String {

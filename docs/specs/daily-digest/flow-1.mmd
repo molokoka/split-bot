@@ -1,0 +1,30 @@
+sequenceDiagram
+  participant P as PollLoop
+  participant J as DailyJobs
+  participant D as Digests
+  participant G as learn-graph
+  participant T as Telegram
+  P->>J: run_due(), after the updates
+  J->>G: digest done today?
+  opt hour passed and not done
+    J->>D: run(today)
+    D->>G: today's list, or pick and store top 5
+    alt no candidates
+      D-->>J: NothingYet
+    else a list
+      loop each concept not confirmed, in order
+        D->>T: sendRichMessage + keyboard
+        opt Telegram accepts
+          D->>G: mark this concept confirmed
+        end
+        opt Telegram rejects this message
+          D->>D: log the reason, go on
+        end
+        opt Telegram fails otherwise
+          D-->>J: error, stop here, wait 10 min
+        end
+      end
+      D-->>J: Done, all tried
+      J->>G: record done today
+    end
+  end
