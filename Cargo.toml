@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["core", "storage", "telegram"]
+members = ["core", "learn/distiller", "storage", "telegram"]
 
 [workspace.package]
 edition = "2024"

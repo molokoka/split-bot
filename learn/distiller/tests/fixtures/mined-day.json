@@ -1,0 +1,16 @@
+{
+  "day": "2026-12-26",
+  "exchanges": [
+    {
+      "session_id": "dcc393c1-63ec-4964-a20b-1498d3736118",
+      "project": "/work/main",
+      "position": 3,
+      "asked_at": "2026-12-26T18:30:52Z",
+      "question": "what is lock file ?",
+      "answer": "A lock file records the exact version of every package."
+    }
+  ],
+  "mentions": [
+    { "slug": "npm-ci", "session_id": "dcc393c1-63ec-4964-a20b-1498d3736118", "project": "/work/main", "count": 4 }
+  ]
+}
