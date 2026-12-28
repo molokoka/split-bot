@@ -92,7 +92,8 @@ data class RichTableCell(
 
 @Serializable
 data class RichMessage(
-    val blocks: List<RichBlock>,
+    val blocks: List<RichBlock> = emptyList(),
+    val html: String? = null,
 )
 
 @Serializable

@@ -310,6 +310,46 @@ class FakeTelegramServerSpec :
             }
         }
 
+        "html rich messages are stored as sent and as edited, with their keyboards" {
+            fakeTest {
+                val sent = """{"html":"<details><summary>lock file</summary>a &amp; b</details>"}"""
+                val edited = """{"html":"<p>lock file: <b>kept</b></p>"}"""
+                val markup = """{"inline_keyboard":[[{"text":"Keep","callback_data":"keep"}]]}"""
+                botCall("sendRichMessage", """{"chat_id":$GROUP,"rich_message":$sent,"reply_markup":$markup}""")
+                    .status shouldBe HttpStatusCode.OK
+                botCall("editMessageText", """{"chat_id":$GROUP,"message_id":1,"rich_message":$edited}""")
+                    .status shouldBe HttpStatusCode.OK
+
+                timeline() shouldBe
+                    listOf(
+                        BotSent(
+                            1,
+                            richMessage = Json.parseToJsonElement(sent),
+                            keyboard = listOf(listOf(Button("Keep", "keep"))),
+                        ),
+                        BotEdited(1, richMessage = Json.parseToJsonElement(edited)),
+                    )
+                unhandled().shouldBeEmpty()
+            }
+        }
+
+        "a rich message needs exactly one of html, markdown and blocks" {
+            fakeTest {
+                botSends("Split how?")
+                val both = """{"html":"<p>Hi</p>","blocks":[{"type":"paragraph","text":"Hi"}]}"""
+                listOf("{}", both).forEach { rich ->
+                    botCall("sendRichMessage", """{"chat_id":$GROUP,"rich_message":$rich}""")
+                        .status shouldBe HttpStatusCode.BadRequest
+                    botCall("editMessageText", """{"chat_id":$GROUP,"message_id":1,"rich_message":$rich}""")
+                        .status shouldBe HttpStatusCode.BadRequest
+                }
+
+                timeline() shouldHaveSize 1
+                unhandled().map { it.method } shouldBe
+                    listOf("sendRichMessage", "editMessageText", "sendRichMessage", "editMessageText")
+            }
+        }
+
         "the chat's first user is its administrator" {
             fakeTest {
                 say(alice, "hi")
