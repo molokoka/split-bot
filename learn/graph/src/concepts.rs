@@ -80,7 +80,7 @@ impl SqliteConceptRepository {
     }
 }
 
-fn to_concept(row: &Row) -> rusqlite::Result<Concept> {
+pub(crate) fn to_concept(row: &Row) -> rusqlite::Result<Concept> {
     Ok(Concept {
         slug: row.get(0)?,
         term: row.get(1)?,

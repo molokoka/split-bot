@@ -47,12 +47,14 @@ RUN mkdir -p core/src storage/src telegram/src/bin learn/core/src learn/distille
     && echo 'fn main() {}' > telegram/src/main.rs \
     && echo 'fn main() {}' > telegram/src/bin/seed.rs \
     && cargo build --release --locked --target "$(cat /rust-target)" --package split-telegram --bin split-telegram \
-    && rm -rf core/src storage/src telegram/src
+    && rm -rf core/src storage/src telegram/src learn/core/src learn/graph/src
 COPY core core
 COPY storage storage
 COPY telegram telegram
+COPY learn/core learn/core
+COPY learn/graph learn/graph
 # The copied sources can be older than the placeholder build, so touch them or cargo keeps the placeholders.
-RUN find core storage telegram -name '*.rs' -exec touch {} + \
+RUN find core storage telegram learn/core learn/graph -name '*.rs' -exec touch {} + \
     && cargo build --release --locked --target "$(cat /rust-target)" --package split-telegram --bin split-telegram \
     && cp "target/$(cat /rust-target)/release/split-telegram" /split-telegram
 

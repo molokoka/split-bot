@@ -645,6 +645,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "indexmap",
+ "learn-core",
+ "learn-graph",
  "regex",
  "rusqlite",
  "serde",

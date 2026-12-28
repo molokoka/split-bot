@@ -11,7 +11,7 @@ volume attached to the instance, and a nightly backup service keeps the newest 7
 | `config.alloy` | What `alloy` collects and where it sends it: a short list of host and container metrics, and the containers' logs, to Cockpit. |
 | `alerts.yaml` | The alert rules: bot down, VPS silent, backup failed, backup missing (see [Alerts](#alerts)). |
 | `dashboard.json` | The "Split VPS" Grafana dashboard, imported by hand into Cockpit (see [Observability](#observability)). |
-| `.env` | The bot token. It exists only on the VPS, in `/opt/split/.env`, and git ignores it. |
+| `.env` | The bot token and the owner's Telegram account id. It exists only on the VPS, in `/opt/split/.env`, and git ignores it. |
 | `.env.cockpit` | Alloy's Cockpit token. It exists only on the VPS, in `/opt/split/.env.cockpit`, and git ignores it. |
 
 On the VPS, the volume is mounted on `/mnt/split-data` by its label `split-data`. The bot's data folder is
@@ -122,7 +122,7 @@ Then set that tag on the bot's `image:` line in `deploy/compose.yaml`.
 ssh $VPS mkdir -p /opt/split
 scp deploy/compose.yaml deploy/backup.sh deploy/config.alloy $VPS:/opt/split/
 ssh $VPS 'install -m 600 /dev/null /opt/split/.env'
-ssh $VPS   # then write TELEGRAM_BOT_TOKEN=<token> into /opt/split/.env
+ssh $VPS   # then write TELEGRAM_BOT_TOKEN=<token> and TELEGRAM_OWNER_ID=<your account id> into /opt/split/.env
 ssh $VPS 'cd /opt/split && docker compose pull && docker compose up -d'
 ssh $VPS 'cd /opt/split && docker compose logs -f split-telegram-bot'
 ```
@@ -130,6 +130,11 @@ ssh $VPS 'cd /opt/split && docker compose logs -f split-telegram-bot'
 Create `/opt/split/.env.cockpit` first (see [Observability](#observability)), or `docker compose up` refuses to
 start. The log shows `Bot started, polling for updates...`. All services restart on their own after a crash or a
 reboot (`restart: unless-stopped`); their logs rotate at 3 files of 10 MB.
+
+`TELEGRAM_OWNER_ID` is the numeric id of the one Telegram account that gets the daily vocabulary digest and `/rank`, in
+its private chat with the bot. Without it the bot only splits expenses. The digest is up to five messages, one per
+concept, sent from 07:00 UTC; to change that hour, add `LEARN_DAILY_HOUR=<0 to 23>`. The bot refuses to start if either
+value is wrong. Telegram lets the bot write to that account only after it has sent the bot `/start`.
 
 To redeploy, build and push a new tag (step 6), copy the changed `compose.yaml`, and run
 `docker compose pull && docker compose up -d` again. Compose stops the old bot before it starts the new one, so two

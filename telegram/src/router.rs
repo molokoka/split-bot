@@ -6,6 +6,7 @@ use split_core::{GroupId, MemberId};
 use crate::BotResult;
 use crate::api::{TgCallbackQuery, TgChatMemberUpdated, TgMessage, TgUpdate, TgUser};
 use crate::identity::IdentityResolving;
+use crate::learn::owner::OwnerRoutes;
 use crate::parsing::parse_command;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,6 +90,7 @@ pub struct CommandRouter {
     reply: ReplyRouting,
     dm: DmRouting,
     group_join_handler: Option<GroupJoinHandler>,
+    owner_routes: Option<OwnerRoutes>,
 }
 
 impl CommandRouter {
@@ -100,6 +102,7 @@ impl CommandRouter {
             reply: ReplyRouting::default(),
             dm: DmRouting::default(),
             group_join_handler: None,
+            owner_routes: None,
         }
     }
 
@@ -122,7 +125,19 @@ impl CommandRouter {
         }
     }
 
+    pub fn with_owner_routes(self, routes: OwnerRoutes) -> Self {
+        Self {
+            owner_routes: Some(routes),
+            ..self
+        }
+    }
+
     pub fn handle_update(&self, update: &TgUpdate) -> BotResult<()> {
+        if let Some(owner_routes) = &self.owner_routes
+            && owner_routes.handle(update)?
+        {
+            return Ok(());
+        }
         if let Some(my_chat_member) = &update.my_chat_member {
             return self.handle_my_chat_member(my_chat_member);
         }

@@ -87,6 +87,68 @@ fn send_message_fails_when_telegram_rejects_it() {
     assert!(api("tok", &server).send_message(-100, "<b", None).is_err());
 }
 
+fn failed_sends(token: &str, base_url: &str) -> [String; 2] {
+    let api = HttpTelegramApi::new(token, base_url);
+    [
+        api.send_message(-100, "hi", None),
+        api.send_rich_message(-100, &InputRichMessage::html("<p>hi</p>"), None),
+    ]
+    .map(|it| it.unwrap_err().to_string())
+}
+
+#[test]
+fn a_refused_send_says_why() {
+    for (status, reply, expected) in [
+        (
+            "400 Bad Request",
+            r#"{"ok":false,"error_code":400,"description":"Bad Request: can't parse entities"}"#,
+            "400 Bad Request: can't parse entities",
+        ),
+        (
+            "429 Too Many Requests",
+            r#"{"ok":false,"error_code":429,"description":"Too Many Requests: retry after 5","parameters":{"retry_after":5}}"#,
+            "429 Too Many Requests: retry after 5",
+        ),
+        (
+            "200 OK",
+            r#"{"ok":false,"description":"Something broke"}"#,
+            "no code Something broke",
+        ),
+        (
+            "500 Internal Server Error",
+            r#"{"ok":false,"error_code":500}"#,
+            "500 no reason given",
+        ),
+    ] {
+        let server = MockTelegram::returning_status(status, reply);
+
+        assert_eq!(failed_sends("tok", &server.base_url), [expected; 2], "{reply}");
+    }
+}
+
+#[test]
+fn a_refused_send_never_shows_the_token() {
+    let token = "123:secret";
+    for reply in [
+        r#"{"ok":false,"error_code":400,"description":"Bad Request"}"#,
+        r#"{"ok":false}"#,
+        r#"{"ok":true}"#,
+        "<html>502 Bad Gateway</html>",
+        "",
+    ] {
+        let server = MockTelegram::returning(reply);
+
+        for error in failed_sends(token, &server.base_url) {
+            assert!(!error.contains(token), "{reply}: {error}");
+        }
+    }
+    for base_url in ["http://127.0.0.1:1", "nonsense", "http://bad host"] {
+        for error in failed_sends(token, base_url) {
+            assert!(!error.contains(token), "{base_url}: {error}");
+        }
+    }
+}
+
 #[test]
 fn send_message_includes_reply_markup_when_a_keyboard_is_given() {
     let server = MockTelegram::returning(r#"{"ok":true,"result":{"message_id":1,"chat":{"id":-100,"type":"group"}}}"#);

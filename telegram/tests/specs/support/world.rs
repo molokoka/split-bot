@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -14,11 +14,13 @@ use split_storage::{
 };
 use split_telegram::commands::{ExpensesCommand, SplitExpenseCommand};
 use split_telegram::identity::{IdentityResolver, IdentityResolving};
+use split_telegram::poll::PollLoop;
 use split_telegram::router::{CallbackContext, CommandContext, ReplyContext};
 use split_telegram::splitflow::{
     PendingSplit, PendingSplitDraft, SplitDraftReplyHandler, SplitFlowCallbackHandler, SplitFlowReplyHandler,
     SplitFlowStarter, SplitState, SplitStateStore,
 };
+use time::OffsetDateTime;
 
 use super::basics::{at, test_database};
 use super::fake_api::FakeTelegramApi;
@@ -43,6 +45,8 @@ pub struct World {
     pub callback_handler: SplitFlowCallbackHandler,
     pub reply_handler: SplitFlowReplyHandler,
     pub draft_handler: SplitDraftReplyHandler,
+    pub time: Rc<Cell<OffsetDateTime>>,
+    pub bot: RefCell<Option<PollLoop>>,
     group_id: RefCell<Option<GroupId>>,
     names: RefCell<HashMap<MemberId, String>>,
     actors: RefCell<HashMap<String, (MemberId, String)>>,
@@ -132,6 +136,8 @@ impl World {
             callback_handler,
             reply_handler,
             draft_handler,
+            time: Rc::new(Cell::new(at("2026-12-28T07:00:00Z"))),
+            bot: RefCell::new(None),
             group_id: RefCell::new(None),
             names: RefCell::new(HashMap::new()),
             actors: RefCell::new(HashMap::new()),

@@ -1,0 +1,28 @@
+sequenceDiagram
+  participant T as Telegram
+  participant R as CommandRouter
+  participant O as OwnerRoutes
+  participant D as Digests
+  participant G as learn-graph
+  T->>R: tap or command
+  R->>O: handle(update)
+  alt not the owner's private chat, or not a learn route
+    O-->>R: false
+    R->>R: existing split routes
+  else /rank
+    O->>G: ranked()
+    O->>T: sendRichMessage (table)
+  else learn tap, unknown prefix
+    O->>T: alert "This message is no longer available."
+  else digest tap
+    O->>D: day, position, decision
+    D->>G: concept at day, position
+    alt not stored
+      D->>T: alert "This digest is no longer available."
+    else stored
+      D->>G: set_status
+      D->>G: read the concept again
+      D->>T: editMessageText + keyboard
+      D->>T: answerCallbackQuery
+    end
+  end
