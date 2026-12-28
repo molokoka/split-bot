@@ -1,0 +1,4 @@
+{"type":"mode","mode":"normal","sessionId":"11111111-aaaa-4bbb-8ccc-222222222222"}
+{"parentUuid":null,"isSidechain":false,"promptSource":"typed","origin":{"kind":"human"},"type":"user","message":{"role":"user","content":"what is lock file ?"},"uuid":"u1","timestamp":"2026-12-26T18:30:52.104Z","cwd":"/home/me/shop","sessionId":"11111111-aaaa-4bbb-8ccc-222222222222"}
+{"parentUuid":"u1","isSidechain":false,"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"A lock file records the exact version of every package."}]},"uuid":"a1","timestamp":"2026-12-26T18:30:58.900Z","cwd":"/home/me/shop","sessionId":"11111111-aaaa-4bbb-8ccc-222222222222"}
+{"parentUuid":"a1","isSidechain":false,"promptSource":"typed","origin":{"kind":"human"},"type":"user","message":{"role":"user","content":"add one to the shop"},"uuid":"u2","timestamp":"2026-12-26T18:32:10.000Z","cwd":"/home/me/shop","sessionId":"11111111-aaaa-4bbb-8ccc-222222222222"}
