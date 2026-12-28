@@ -293,6 +293,9 @@ name = "learn-graph"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "learn-core",
+ "learn-distiller",
+ "learn-miner",
  "rusqlite",
  "serde",
  "serde_json",

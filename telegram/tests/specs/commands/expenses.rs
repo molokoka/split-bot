@@ -3,7 +3,7 @@ use split_telegram::api::{InputRichMessage, RichBlock, RichBlockTableCell};
 use split_telegram::commands::ExpensesCommand;
 
 use super::context;
-use crate::support::{World, expense};
+use crate::support::{World, blocks_of, expense};
 
 fn command(w: &World) -> ExpensesCommand {
     ExpensesCommand::new(
@@ -19,7 +19,7 @@ fn command(w: &World) -> ExpensesCommand {
 fn rows_of_the_only_rich_message(w: &World) -> Vec<Vec<String>> {
     let sent = w.api.sent_rich_messages();
     assert_eq!(sent.len(), 1);
-    match sent[0].1.blocks() {
+    match blocks_of(&sent[0].1) {
         [RichBlock::Table(table)] => table
             .cells
             .iter()

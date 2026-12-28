@@ -2,6 +2,8 @@ use anyhow::{Context, bail};
 use learn_graph::{ConceptRepository, DistilledDay, SqliteConceptRepository, import_day};
 use split_storage::connect_database;
 
+const USAGE: &str = "usage: learn-import --db PATH < distilled-day.json";
+
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [flag, path] = args.as_slice() else {
@@ -19,5 +21,3 @@ fn main() -> anyhow::Result<()> {
     println!("{}", serde_json::json!({ "terms": terms }));
     Ok(())
 }
-
-const USAGE: &str = "usage: learn-import --db PATH < distilled-day.json";

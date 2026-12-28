@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
-use learn_distiller::{ClaudeCli, KnownTerms, MinedDay, distill};
+use learn_distiller::{ClaudeCli, MinedDay, TermList, distill};
 use serde::de::DeserializeOwned;
 
 const USAGE: &str = "usage: learn-distill --mined mined-day.json [--terms terms.json]";
@@ -37,9 +37,9 @@ fn read_json<T: DeserializeOwned>(path: &Path) -> anyhow::Result<T> {
 fn main() -> anyhow::Result<()> {
     let options = parse_options(std::env::args().skip(1))?;
     let mined: MinedDay = read_json(&options.mined)?;
-    let known: KnownTerms = match &options.terms {
+    let known: TermList = match &options.terms {
         Some(path) => read_json(path)?,
-        None => KnownTerms::default(),
+        None => TermList::default(),
     };
     let distilled = distill(&mined, &known, &ClaudeCli)?;
     println!("{}", serde_json::to_string_pretty(&distilled)?);

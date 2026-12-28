@@ -193,16 +193,34 @@ fn a_file_naming_an_unknown_concept_is_refused_whole() {
 }
 
 #[test]
+fn a_malformed_slug_is_refused() {
+    let t = test_database();
+    for slug in [
+        "Lock-File",
+        "lock file",
+        "lock_file",
+        "-lock",
+        "lock-",
+        "lock--file",
+        "é",
+        "",
+    ] {
+        let file = day_file("2026-12-26", vec![a_concept(slug)], vec![]);
+
+        assert_eq!(rejection(&t, &file), format!("not a slug: {slug:?}"));
+    }
+    assert!(dump(&t).is_empty());
+}
+
+#[test]
 fn a_malformed_file_is_refused() {
     let t = test_database();
     let bad_day = day_file("26.12.2026", vec![], vec![]);
-    let bad_slug = day_file("2026-12-26", vec![a_concept("Lock File")], vec![]);
     let mut bad_kind = asked_after("lock-file", "lock-file");
     bad_kind["edges"][0]["kind"] = json!("related_to");
     let bad_kind = day_file("2026-12-26", vec![bad_kind], vec![]);
 
     assert!(rejection(&t, &bad_day).contains("26.12.2026"));
-    assert_eq!(rejection(&t, &bad_slug), "not a slug: \"Lock File\"");
     assert!(rejection(&t, &bad_kind).contains("related_to"));
     assert!(rejection(&t, r#"{"day":"2026-12-26","concepts":[]}"#).contains("mentions"));
     assert!(dump(&t).is_empty());

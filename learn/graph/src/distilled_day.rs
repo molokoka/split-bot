@@ -54,10 +54,12 @@ impl DistilledDay {
 }
 
 fn is_slug(text: &str) -> bool {
-    !text.is_empty()
-        && text
-            .chars()
-            .all(|c| c == '-' || (c.is_alphanumeric() && !c.is_uppercase()))
+    text.split('-').all(|part| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|char| char.is_ascii_lowercase() || char.is_ascii_digit())
+    })
 }
 
 fn day<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Date, D::Error> {

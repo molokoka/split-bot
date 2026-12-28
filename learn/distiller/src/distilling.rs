@@ -1,13 +1,11 @@
 use std::collections::HashMap;
 
-use thiserror::Error;
-
 use crate::claude::{LanguageModel, ModelError};
-use crate::contracts::{AskedExchange, DistilledConcept, DistilledDay, Edge, EdgeKind, KnownTerms, MinedDay, Sighting};
+use crate::contracts::{DistilledConcept, DistilledDay, Edge, EdgeKind, Exchange, MinedDay, Sighting, TermList};
 use crate::prompt::prompt_for;
 use crate::response::{DescribedConcept, Response};
 
-#[derive(Debug, Error)]
+#[derive(Debug, thiserror::Error)]
 pub enum DistillError {
     #[error(transparent)]
     Model(#[from] ModelError),
@@ -15,7 +13,7 @@ pub enum DistillError {
     InvalidResponse { reason: String, response: String },
 }
 
-pub fn distill(mined: &MinedDay, known: &KnownTerms, model: &dyn LanguageModel) -> Result<DistilledDay, DistillError> {
+pub fn distill(mined: &MinedDay, known: &TermList, model: &dyn LanguageModel) -> Result<DistilledDay, DistillError> {
     let concepts = if mined.exchanges.is_empty() {
         Vec::new()
     } else {
@@ -30,11 +28,7 @@ pub fn distill(mined: &MinedDay, known: &KnownTerms, model: &dyn LanguageModel) 
     })
 }
 
-fn concepts_from(
-    response: &str,
-    exchanges: &[AskedExchange],
-    known: &KnownTerms,
-) -> Result<Vec<DistilledConcept>, String> {
+fn concepts_from(response: &str, exchanges: &[Exchange], known: &TermList) -> Result<Vec<DistilledConcept>, String> {
     let response = Response::parse(response)?;
     let described_slugs = response.slugs_by_exchange(exchanges.len())?;
     let final_slugs: HashMap<&str, &str> = response
@@ -68,7 +62,7 @@ fn concepts_from(
     Ok(concepts)
 }
 
-fn settled_slug<'a>(concept: &'a DescribedConcept, known: &'a KnownTerms) -> &'a str {
+fn settled_slug<'a>(concept: &'a DescribedConcept, known: &'a TermList) -> &'a str {
     if known.terms.iter().any(|term| term.slug == concept.slug) {
         return &concept.slug;
     }
@@ -88,7 +82,7 @@ fn plain_spelling(term: &str) -> String {
         .join(" ")
 }
 
-fn sightings_of(slug: &str, exchanges: &[AskedExchange], slugs: &[Option<&str>]) -> Vec<Sighting> {
+fn sightings_of(slug: &str, exchanges: &[Exchange], slugs: &[Option<&str>]) -> Vec<Sighting> {
     exchanges
         .iter()
         .zip(slugs)
@@ -101,7 +95,7 @@ fn sightings_of(slug: &str, exchanges: &[AskedExchange], slugs: &[Option<&str>])
         .collect()
 }
 
-fn asked_after_edges(slug: &str, exchanges: &[AskedExchange], slugs: &[Option<&str>]) -> Vec<Edge> {
+fn asked_after_edges(slug: &str, exchanges: &[Exchange], slugs: &[Option<&str>]) -> Vec<Edge> {
     let slug_at: HashMap<(&str, u32), &str> = exchanges
         .iter()
         .zip(slugs)

@@ -9,7 +9,7 @@ use split_telegram::formatting::{
     format_amount, format_balances, format_expense_confirmation, format_settle_suggestions, mention_name,
 };
 
-use crate::support::at;
+use crate::support::{at, blocks_of};
 
 fn alice() -> Member {
     Member {
@@ -107,7 +107,7 @@ fn balances(entries: &[(&Member, i64)]) -> IndexMap<MemberId, i64> {
 }
 
 fn table_rows(message: &InputRichMessage) -> Vec<Vec<String>> {
-    match message.blocks() {
+    match blocks_of(message) {
         [RichBlock::Table(table)] => table
             .cells
             .iter()

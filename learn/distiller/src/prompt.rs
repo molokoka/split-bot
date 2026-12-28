@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::contracts::{AskedExchange, KnownTerm, KnownTerms, MinedDay};
+use crate::contracts::{Exchange, MinedDay, Term, TermList};
 
 const INSTRUCTIONS: &str = r#"You build a personal vocabulary from questions a software developer asked a coding assistant.
 
@@ -36,7 +36,7 @@ Input:
 
 #[derive(Serialize)]
 struct PromptInput<'a> {
-    known_terms: &'a [KnownTerm],
+    known_terms: &'a [Term],
     exchanges: Vec<PromptExchange<'a>>,
 }
 
@@ -51,7 +51,7 @@ struct PromptExchange<'a> {
 }
 
 impl<'a> PromptExchange<'a> {
-    fn new(id: usize, exchange: &'a AskedExchange) -> Self {
+    fn new(id: usize, exchange: &'a Exchange) -> Self {
         Self {
             id,
             session_id: &exchange.session_id,
@@ -63,7 +63,7 @@ impl<'a> PromptExchange<'a> {
     }
 }
 
-pub fn prompt_for(mined: &MinedDay, known: &KnownTerms) -> String {
+pub fn prompt_for(mined: &MinedDay, known: &TermList) -> String {
     let input = PromptInput {
         known_terms: &known.terms,
         exchanges: mined

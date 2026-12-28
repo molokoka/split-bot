@@ -2,7 +2,7 @@ use split_telegram::api::{InputRichMessage, RichBlock, RichBlockTableCell};
 use split_telegram::commands::HistoryCommand;
 
 use super::context;
-use crate::support::{World, expense, settlement};
+use crate::support::{World, blocks_of, expense, settlement};
 
 fn command(w: &World) -> HistoryCommand {
     HistoryCommand::new(
@@ -90,7 +90,7 @@ fn tracks_each_currency_as_an_independent_ledger_interleaved_chronologically() {
     command(&w).handle(&context(&alice, "1", &group, "")).unwrap();
 
     let sent = w.api.sent_rich_messages();
-    let RichBlock::Table(table) = &sent[0].1.blocks()[0] else {
+    let RichBlock::Table(table) = &blocks_of(&sent[0].1)[0] else {
         panic!("expected a table")
     };
     let rows: Vec<Vec<String>> = table
@@ -135,7 +135,7 @@ fn keeps_only_the_last_20_events() {
     command(&w).handle(&context(&alice, "1", &group, "")).unwrap();
 
     let sent = w.api.sent_rich_messages();
-    let RichBlock::Table(table) = &sent[0].1.blocks()[0] else {
+    let RichBlock::Table(table) = &blocks_of(&sent[0].1)[0] else {
         panic!("expected a table")
     };
     assert_eq!(table.cells.len(), 21);

@@ -284,13 +284,6 @@ impl InputRichMessage {
     pub fn html(html: impl Into<String>) -> Self {
         Self::Html(html.into())
     }
-
-    pub fn blocks(&self) -> &[RichBlock] {
-        match self {
-            Self::Blocks(blocks) => blocks,
-            Self::Html(_) => &[],
-        }
-    }
 }
 
 #[derive(Debug, Serialize)]

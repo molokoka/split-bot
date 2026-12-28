@@ -15,4 +15,7 @@ thiserror.workspace = true
 time.workspace = true
 
 [dev-dependencies]
+learn-core = { path = "../core" }
+learn-distiller = { path = "../distiller" }
+learn-miner = { path = "../miner" }
 tempfile = "3"

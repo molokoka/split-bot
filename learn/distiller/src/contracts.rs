@@ -3,12 +3,12 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Deserialize)]
 pub struct MinedDay {
     pub day: String,
-    pub exchanges: Vec<AskedExchange>,
+    pub exchanges: Vec<Exchange>,
     pub mentions: Vec<Mention>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct AskedExchange {
+pub struct Exchange {
     pub session_id: String,
     pub project: String,
     pub position: u32,
@@ -26,12 +26,12 @@ pub struct Mention {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
-pub struct KnownTerms {
-    pub terms: Vec<KnownTerm>,
+pub struct TermList {
+    pub terms: Vec<Term>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct KnownTerm {
+pub struct Term {
     pub slug: String,
     pub term: String,
 }

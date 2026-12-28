@@ -7,6 +7,7 @@ A Rust (Cargo) workspace, plus Kotlin/Gradle modules for the end-to-end tests:
 - `core` (`split-core`) — domain logic (balances, settlements), no I/O.
 - `storage` (`split-storage`) — SQLite persistence via `rusqlite`, with a migration runner that keeps Flyway's `flyway_schema_history` table.
 - `telegram` (`split-telegram`) — the bot adapter: command parsing, message formatting, the Telegram HTTP API client, and the composition root (`src/main.rs`).
+- `learn/miner`, `learn/distiller`, `learn/graph`, `learn/core` — the vocabulary bot in progress; see [the plan](docs/vocabulary-bot-plan.md).
 - `e2e/fake-telegram`, `e2e/smoke` (Gradle) — a fake Telegram server and the smoke suite that runs the bot's image against it.
 
 ## Prerequisites
@@ -25,7 +26,7 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
 
-Runs the unit tests across `core`, `storage` and `telegram`, then the lints. This is the normal local dev loop — no Telegram token or network access needed.
+Runs the unit tests across every crate, then the lints. This is the normal local dev loop — no Telegram token or network access needed.
 
 Run one crate or one test when iterating:
 

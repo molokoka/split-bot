@@ -27,9 +27,9 @@ fn main() -> anyhow::Result<()> {
         .with_context(|| format!("{day} is not a day\n{USAGE}"))?;
     let terms = match terms_path {
         Some(path) => {
-            let text = std::fs::read_to_string(&path).with_context(|| format!("cannot read {path}"))?;
+            let text = std::fs::read_to_string(&path).with_context(|| format!("reading {path}"))?;
             serde_json::from_str::<TermList>(&text)
-                .with_context(|| format!("{path} is not a term list"))?
+                .with_context(|| format!("parsing {path}"))?
                 .terms
         }
         None => Vec::new(),

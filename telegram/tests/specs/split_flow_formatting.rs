@@ -11,6 +11,8 @@ use split_telegram::splitflow::{
     split_mode_keyboard, split_participant_keyboard, split_pick_data,
 };
 
+use crate::support::blocks_of;
+
 fn alice() -> Member {
     Member {
         id: MemberId::new("alice"),
@@ -33,7 +35,7 @@ fn amounts(entries: &[(&Member, i64)]) -> IndexMap<MemberId, i64> {
 }
 
 fn table_cells(message: &InputRichMessage) -> Vec<Vec<RichBlockTableCell>> {
-    match message.blocks() {
+    match blocks_of(message) {
         [RichBlock::Table(table)] => table.cells.clone(),
         other => panic!("expected a single table, got {other:?}"),
     }

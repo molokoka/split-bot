@@ -178,16 +178,17 @@ fn render_bot_message(message_id: i64, state: &MessageState) -> String {
 }
 
 fn render_rich_message(rich: &InputRichMessage) -> Vec<String> {
-    if let InputRichMessage::Html(html) = rich {
-        return kt_lines(html).into_iter().map(str::to_string).collect();
+    let lines = |text| kt_lines(text).into_iter().map(str::to_string).collect();
+    match rich {
+        InputRichMessage::Html(html) => lines(html),
+        InputRichMessage::Blocks(blocks) => blocks
+            .iter()
+            .flat_map(|block| match block {
+                RichBlock::Paragraph { text } => lines(text),
+                RichBlock::Table(table) => render_table(table),
+            })
+            .collect(),
     }
-    rich.blocks()
-        .iter()
-        .flat_map(|block| match block {
-            RichBlock::Paragraph { text } => kt_lines(text).into_iter().map(str::to_string).collect(),
-            RichBlock::Table(table) => render_table(table),
-        })
-        .collect()
 }
 
 // Every column is as wide as its widest cell line; a multiline cell spreads over its row's lines.

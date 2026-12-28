@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 
 use learn_distiller::{
-    AskedExchange, DistillError, EdgeKind, KnownTerm, KnownTerms, LanguageModel, Mention, MinedDay, ModelError, distill,
+    DistillError, EdgeKind, Exchange, LanguageModel, Mention, MinedDay, ModelError, Term, TermList, distill,
 };
 use serde_json::{Value, json};
 
@@ -34,8 +34,8 @@ impl LanguageModel for UnreachableModel {
     }
 }
 
-fn asked(session_id: &str, position: u32, question: &str) -> AskedExchange {
-    AskedExchange {
+fn asked(session_id: &str, position: u32, question: &str) -> Exchange {
+    Exchange {
         session_id: session_id.into(),
         project: format!("/work/{session_id}"),
         position,
@@ -45,7 +45,7 @@ fn asked(session_id: &str, position: u32, question: &str) -> AskedExchange {
     }
 }
 
-fn mined(exchanges: Vec<AskedExchange>) -> MinedDay {
+fn mined(exchanges: Vec<Exchange>) -> MinedDay {
     MinedDay {
         day: "2026-12-26".into(),
         exchanges,
@@ -53,11 +53,11 @@ fn mined(exchanges: Vec<AskedExchange>) -> MinedDay {
     }
 }
 
-fn known(terms: &[(&str, &str)]) -> KnownTerms {
-    KnownTerms {
+fn known(terms: &[(&str, &str)]) -> TermList {
+    TermList {
         terms: terms
             .iter()
-            .map(|(slug, term)| KnownTerm {
+            .map(|(slug, term)| Term {
                 slug: slug.to_string(),
                 term: term.to_string(),
             })
@@ -90,7 +90,7 @@ fn edges_of<'a>(day: &'a learn_distiller::DistilledDay, slug: &str) -> Vec<(Edge
 
 fn invalid_response_error(day: &MinedDay, response: impl ToString) -> (String, String) {
     let model = RecordedModel::answering(response);
-    match distill(day, &KnownTerms::default(), &model).unwrap_err() {
+    match distill(day, &TermList::default(), &model).unwrap_err() {
         DistillError::InvalidResponse { reason, response } => (reason, response),
         other => panic!("expected an invalid response error, got {other:?}"),
     }
@@ -102,7 +102,7 @@ fn a_question_becomes_a_concept_with_its_sighting() {
 
     let day = distill(
         &mined(vec![asked("s1", 3, "what is lock file ?")]),
-        &KnownTerms::default(),
+        &TermList::default(),
         &model,
     )
     .unwrap();
@@ -135,7 +135,7 @@ fn several_questions_about_one_concept_merge_and_count_as_difficulty() {
     ));
     let day = mined(vec![asked("s1", 0, "a?"), asked("s1", 1, "b?"), asked("s2", 0, "c?")]);
 
-    let distilled = distill(&day, &KnownTerms::default(), &model).unwrap();
+    let distilled = distill(&day, &TermList::default(), &model).unwrap();
 
     assert_eq!(distilled.concepts.len(), 1);
     assert_eq!(distilled.concepts[0].difficulty, 3);
@@ -159,7 +159,7 @@ fn a_concept_listed_twice_in_the_response_merges_into_the_first() {
 
     let day = distill(
         &mined(vec![asked("s1", 0, "a?"), asked("s1", 1, "b?")]),
-        &KnownTerms::default(),
+        &TermList::default(),
         &model,
     )
     .unwrap();
@@ -178,7 +178,7 @@ fn an_exchange_points_at_the_concept_asked_right_before_it() {
 
     let day = distill(
         &mined(vec![asked("s1", 0, "a?"), asked("s1", 1, "b?")]),
-        &KnownTerms::default(),
+        &TermList::default(),
         &model,
     )
     .unwrap();
@@ -200,7 +200,7 @@ fn position_decides_the_order_not_the_place_in_the_file() {
 
     let day = distill(
         &mined(vec![asked("s1", 1, "b?"), asked("s1", 0, "a?")]),
-        &KnownTerms::default(),
+        &TermList::default(),
         &model,
     )
     .unwrap();
@@ -218,7 +218,7 @@ fn questions_in_different_sessions_are_not_linked() {
 
     let day = distill(
         &mined(vec![asked("s1", 0, "a?"), asked("s2", 1, "b?")]),
-        &KnownTerms::default(),
+        &TermList::default(),
         &model,
     )
     .unwrap();
@@ -234,7 +234,7 @@ fn the_same_pair_asked_twice_gives_one_edge() {
     ));
     let exchanges = (0..4).map(|position| asked("s1", position, "?")).collect();
 
-    let day = distill(&mined(exchanges), &KnownTerms::default(), &model).unwrap();
+    let day = distill(&mined(exchanges), &TermList::default(), &model).unwrap();
 
     assert_eq!(edges_of(&day, "lock-file"), [(EdgeKind::AskedAfter, "npm-ci")]);
     assert_eq!(edges_of(&day, "npm-ci"), [(EdgeKind::AskedAfter, "lock-file")]);
@@ -248,7 +248,7 @@ fn a_question_without_a_concept_is_left_out_and_breaks_the_chain() {
     ));
     let exchanges = (0..3).map(|position| asked("s1", position, "?")).collect();
 
-    let day = distill(&mined(exchanges), &KnownTerms::default(), &model).unwrap();
+    let day = distill(&mined(exchanges), &TermList::default(), &model).unwrap();
 
     assert_eq!(day.concepts.len(), 2);
     assert_eq!(edges_of(&day, "lock-file"), []);
@@ -294,7 +294,7 @@ fn mentions_are_copied_from_the_mined_day() {
         count: 4,
     }];
 
-    let distilled = distill(&day, &KnownTerms::default(), &model).unwrap();
+    let distilled = distill(&day, &TermList::default(), &model).unwrap();
 
     assert_eq!(distilled.mentions, day.mentions);
 }
@@ -309,7 +309,7 @@ fn a_day_without_questions_keeps_its_mentions_and_does_not_call_the_model() {
         count: 4,
     }];
 
-    let distilled = distill(&day, &KnownTerms::default(), &UnreachableModel).unwrap();
+    let distilled = distill(&day, &TermList::default(), &UnreachableModel).unwrap();
 
     assert_eq!(distilled.day, "2026-12-26");
     assert!(distilled.concepts.is_empty());
@@ -340,7 +340,7 @@ fn a_response_in_a_code_fence_is_accepted() {
     let body = response(vec![concept("lock-file", "lock file")], &[Some("lock-file")]);
     let model = RecordedModel::answering(format!("```json\n{body}\n```\n"));
 
-    let day = distill(&mined(vec![asked("s1", 0, "a?")]), &KnownTerms::default(), &model).unwrap();
+    let day = distill(&mined(vec![asked("s1", 0, "a?")]), &TermList::default(), &model).unwrap();
 
     assert_eq!(day.concepts[0].slug, "lock-file");
 }

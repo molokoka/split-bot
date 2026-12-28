@@ -48,6 +48,12 @@ fn does_not_take_the_query_of_a_url_for_a_question() {
 }
 
 #[test]
+fn keeps_a_question_that_ends_in_a_url() {
+    let text = "have you seen https://example.com/list?page=2?";
+    assert_eq!(kept(text), [text]);
+}
+
+#[test]
 fn keeps_an_accepted_suggestion_and_a_queued_prompt() {
     let transcripts = Transcripts::of(&[
         with(

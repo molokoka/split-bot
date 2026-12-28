@@ -1,6 +1,7 @@
 mod common;
 
 use common::*;
+use learn_core::schedule::Step;
 use learn_graph::{ConceptRepository, ConceptStatus, RankedConcept, SqliteConceptRepository};
 
 fn ranked(t: &TestDatabase) -> Vec<RankedConcept> {
@@ -86,6 +87,17 @@ fn familiarity_is_the_best_cards_step_over_the_last_step() {
     assert_eq!(familiarity(&t, "npm-ci"), 0.75);
     add_card(&t, "npm-ci", 4);
     assert_eq!(familiarity(&t, "npm-ci"), 1.0);
+}
+
+#[test]
+fn the_view_counts_the_steps_of_the_schedule() {
+    let t = fixture_graph();
+    let last = Step::LAST.index();
+
+    for step in 0..=last {
+        add_card(&t, "npm-ci", i64::from(step));
+        assert_eq!(familiarity(&t, "npm-ci"), f64::from(step) / f64::from(last));
+    }
 }
 
 #[test]

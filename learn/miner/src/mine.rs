@@ -19,7 +19,7 @@ pub struct Mining {
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("cannot read {}: {source}", path.display())]
+#[error("reading {}: {source}", path.display())]
 pub struct MineError {
     path: PathBuf,
     source: io::Error,

@@ -2,13 +2,11 @@ use std::io::{self, Write};
 use std::process::{Command, Stdio};
 use std::string::FromUtf8Error;
 
-use thiserror::Error;
-
 pub trait LanguageModel {
     fn complete(&self, prompt: &str) -> Result<String, ModelError>;
 }
 
-#[derive(Debug, Error)]
+#[derive(Debug, thiserror::Error)]
 pub enum ModelError {
     #[error("running claude: {0}")]
     Io(#[from] io::Error),

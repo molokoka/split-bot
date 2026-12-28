@@ -8,5 +8,5 @@
 !storage/src
 !storage/migrations
 !telegram/Cargo.toml
-!learn/*/Cargo.toml
 !telegram/src
+!learn/*/Cargo.toml
