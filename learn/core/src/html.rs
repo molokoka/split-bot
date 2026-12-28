@@ -1,3 +1,7 @@
+use time::Date;
+
+use crate::schedule::Grade;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decision {
     Kept,
@@ -64,6 +68,15 @@ pub fn render_card(card: &Card) -> String {
         escaped(&card.front),
         escaped(&card.back)
     )
+}
+
+pub fn render_reviewed_card(card: &Card, grade: Grade, next_day: Date) -> String {
+    let grade = match grade {
+        Grade::Again => "Again",
+        Grade::Good => "Good",
+        Grade::Easy => "Easy",
+    };
+    format!("{}\n<p>{grade} · next review {next_day}</p>", render_card(card))
 }
 
 pub fn render_rank(rows: &[RankRow]) -> String {

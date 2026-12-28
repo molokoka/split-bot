@@ -25,7 +25,7 @@ pub(crate) fn named_column<T>(row: &Row, column: usize, from_name: fn(&str) -> O
     from_name(&name).ok_or_else(|| conversion(column, format!("unknown value {name}")))
 }
 
-fn conversion(column: usize, message: String) -> rusqlite::Error {
+pub(crate) fn conversion(column: usize, message: String) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(column, Type::Text, message.into())
 }
 

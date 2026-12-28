@@ -1,0 +1,24 @@
+treeView-beta
+    learn/ ## part 1
+        core/
+            src/html.rs ## CHANGED adds render_reviewed_card
+            src/schedule.rs ## CHANGED a new card is due the same day
+            tests/html.rs ## CHANGED
+            tests/schedule.rs ## CHANGED
+        graph/
+            Cargo.toml ## CHANGED learn-core becomes a normal dependency
+            src/cards.rs ## NEW CardRepository
+            src/reviews.rs ## NEW ReviewRepository
+            src/lib.rs ## CHANGED exports both
+            tests/cards.rs ## NEW
+            tests/reviews.rs ## NEW
+    telegram/ ## part 2
+        src/learn/review.rs ## NEW CardReview
+        src/learn/mod.rs ## CHANGED one line, pub mod review
+        src/main.rs ## CHANGED builds CardReview, three wiring lines
+        tests/specs/learn/mod.rs ## CHANGED one line
+        tests/specs/learn/card_review.rs ## NEW
+    e2e/smoke/src/ ## part 2
+        main/kotlin/split/e2e/smoke/BotDatabase.kt ## CHANGED givenDueCard
+        test/kotlin/split/e2e/smoke/BotDatabaseSpec.kt ## CHANGED
+        smoke/kotlin/split/e2e/smoke/CardReviewSmokeSpec.kt ## NEW

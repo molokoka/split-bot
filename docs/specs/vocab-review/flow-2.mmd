@@ -1,0 +1,24 @@
+sequenceDiagram
+  participant T as OwnerRoutes
+  participant R as CardReview NEW
+  participant S as learn_core schedule
+  participant G as Card + ReviewRepository NEW
+  participant A as TelegramApi
+  T->>R: grade(tap 7:good)
+  R->>G: find(7)
+  opt unknown card or unreadable data
+    R->>A: answer_callback_query(alert), stop
+  end
+  R->>S: review(step, grade, today)
+  R->>G: record(review, placement)
+  alt card was due and kept
+    G-->>R: true, stored
+    R->>G: find(7), latest(7)
+    R->>A: edit_rich_message(result, no buttons)
+    R->>A: answer_callback_query(no text)
+  else not due or not kept
+    G-->>R: false, nothing stored
+    R->>A: answer_callback_query(alert)
+    R->>G: latest(7)
+    R->>A: edit_rich_message(as stored, no buttons)
+  end

@@ -1,0 +1,44 @@
+classDiagram
+  class DailyJobs {
+    from vocab_digest
+    every_day(cards, hour, job)
+  }
+  class OwnerRoutes {
+    from vocab_digest
+    on_command(review)
+    on_callback(card)
+  }
+  class CardReview {
+    NEW telegram/learn/review.rs
+    send(today) JobOutcome
+    review(OwnerCommand)
+    grade(OwnerTap)
+  }
+  class CardRepository {
+    NEW learn/graph
+    created_on(day)
+    kept_without_card(kind, limit)
+    add(NewCard)
+    due(today)
+    find(id)
+  }
+  class ReviewRepository {
+    NEW learn/graph
+    record(Review, Placement) bool
+    latest(card)
+  }
+  class LearnCore {
+    CHANGED learn/core
+    place_new_card(today) CHANGED
+    render_reviewed_card() NEW
+    render_card(Card)
+  }
+  class TelegramApi {
+    unchanged
+  }
+  DailyJobs --> CardReview
+  OwnerRoutes --> CardReview
+  CardReview --> CardRepository
+  CardReview --> ReviewRepository
+  CardReview --> LearnCore
+  CardReview --> TelegramApi

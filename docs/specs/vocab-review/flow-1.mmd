@@ -1,0 +1,25 @@
+sequenceDiagram
+  participant T as DailyJobs / OwnerRoutes
+  participant R as CardReview NEW
+  participant C as CardRepository NEW
+  participant A as TelegramApi
+  alt once a day, after the digest
+    T->>R: send(today)
+    R->>C: created_on(today)
+    R->>C: kept_without_card(free places)
+    loop each concept
+      R->>C: add(new card, due today)
+    end
+  else owner sends /review
+    T->>R: review(command)
+  end
+  R->>C: due(today)
+  loop each due card
+    R->>A: send_rich_message(card, 3 buttons)
+  end
+  opt /review and nothing due
+    R->>A: send_message(Nothing to review today.)
+  end
+  opt daily job
+    R-->>T: Done
+  end
