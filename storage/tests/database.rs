@@ -72,6 +72,9 @@ fn migrates_a_fresh_database_file_and_applies_wal_foreign_key_busy_timeout_pragm
     assert_eq!(
         tables,
         vec![
+            "card",
+            "concept",
+            "edge",
             "expense",
             "expense_share",
             "group_",
@@ -79,7 +82,9 @@ fn migrates_a_fresh_database_file_and_applies_wal_foreign_key_busy_timeout_pragm
             "member",
             "platform_group_link",
             "platform_identity",
+            "review",
             "settlement",
+            "sighting",
             "split_flow_state"
         ]
     );
@@ -103,7 +108,10 @@ fn computes_the_checksums_flyway_recorded_for_v1_to_v3() {
     let kotlin = Connection::open(FIXTURE).unwrap();
     let recorded: Vec<i64> = history(&kotlin).into_iter().map(|row| row.5).collect();
 
-    let computed: Vec<i64> = MIGRATIONS.iter().map(|m| i64::from(flyway_checksum(m.sql))).collect();
+    let computed: Vec<i64> = MIGRATIONS[..3]
+        .iter()
+        .map(|m| i64::from(flyway_checksum(m.sql)))
+        .collect();
 
     assert_eq!(computed, recorded);
 }
@@ -120,7 +128,7 @@ fn records_a_fresh_database_exactly_as_flyway_would() {
     let kotlin = Connection::open(FIXTURE).unwrap();
     let t = test_database();
 
-    assert_eq!(history(&t.db), history(&kotlin));
+    assert_eq!(history(&t.db)[..3], history(&kotlin));
     assert_eq!(
         schema_sql(&t.db, "flyway_schema_history"),
         schema_sql(&kotlin, "flyway_schema_history")
@@ -142,7 +150,8 @@ fn records_a_fresh_database_exactly_as_flyway_would() {
 #[test]
 fn creates_the_same_schema_the_kotlin_bot_did() {
     let kotlin = Connection::open(FIXTURE).unwrap();
-    let t = test_database();
+    let db = Connection::open_in_memory().unwrap();
+    migrate(&db, &MIGRATIONS[..3]).unwrap();
     let schema = |db: &Connection| -> Vec<(String, Option<String>)> {
         let mut statement = db.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").unwrap();
         statement
@@ -152,18 +161,21 @@ fn creates_the_same_schema_the_kotlin_bot_did() {
             .collect()
     };
 
-    assert_eq!(schema(&t.db), schema(&kotlin));
+    assert_eq!(schema(&db), schema(&kotlin));
 }
 
 #[test]
-fn opens_the_kotlin_database_as_it_is_without_touching_its_history() {
+fn adds_the_vocabulary_graph_to_the_kotlin_database_without_touching_its_history() {
     let dir = tempfile::tempdir().unwrap();
     let path = copy_of_fixture(dir.path());
     let before = history(&Connection::open(&path).unwrap());
 
     let db = connect_database(&path).unwrap();
 
-    assert_eq!(history(&db), before);
+    let after = history(&db);
+    assert_eq!(after[..3], before);
+    assert_eq!(after[3].4, "V4__add_vocabulary_graph.sql");
+    assert_eq!(after.len(), 4);
 }
 
 #[test]
@@ -276,7 +288,10 @@ fn applies_only_the_migrations_a_database_is_missing() {
     migrate(&db, &MIGRATIONS).unwrap();
 
     let versions: Vec<(i64, String)> = history(&db).into_iter().map(|row| (row.0, row.1)).collect();
-    assert_eq!(versions, vec![(1, "1".into()), (2, "2".into()), (3, "3".into())]);
+    assert_eq!(
+        versions,
+        vec![(1, "1".into()), (2, "2".into()), (3, "3".into()), (4, "4".into())]
+    );
     assert!(schema_sql(&db, "split_flow_state").is_some());
     let kept: String = db
         .query_row("SELECT display_name FROM member", [], |r| r.get(0))
