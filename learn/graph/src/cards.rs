@@ -1,33 +1,19 @@
 use std::rc::Rc;
 
+use learn_core::named;
 use learn_core::schedule::{Placement, Step};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use time::Date;
 
 use crate::columns::{collect, day_column, day_to_string, named_column};
-use crate::concepts::to_concept;
+use crate::concepts::{CONCEPT_COLUMNS, to_concept};
 use crate::{Concept, ConceptStatus, GraphResult};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CardKind {
-    Recognition,
-    Production,
-    Contrast,
-}
-
-impl CardKind {
-    pub fn name(self) -> &'static str {
-        match self {
-            CardKind::Recognition => "recognition",
-            CardKind::Production => "production",
-            CardKind::Contrast => "contrast",
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<Self> {
-        [Self::Recognition, Self::Production, Self::Contrast]
-            .into_iter()
-            .find(|it| it.name() == name)
+named! {
+    pub enum CardKind {
+        Recognition => "recognition",
+        Production => "production",
+        Contrast => "contrast",
     }
 }
 
@@ -54,8 +40,8 @@ pub struct Card {
 }
 
 pub trait CardRepository {
-    fn created_on(&self, day: Date) -> GraphResult<usize>;
-    fn kept_without_card(&self, kind: CardKind, limit: usize) -> GraphResult<Vec<Concept>>;
+    fn created_on(&self, day: Date) -> GraphResult<u32>;
+    fn kept_without_card(&self, kind: CardKind, limit: u32) -> GraphResult<Vec<Concept>>;
     fn add(&self, card: &NewCard) -> GraphResult<i64>;
     fn due(&self, today: Date) -> GraphResult<Vec<Card>>;
     fn find(&self, id: i64) -> GraphResult<Option<Card>>;
@@ -97,27 +83,24 @@ fn step_column(row: &Row, column: usize) -> rusqlite::Result<Step> {
 }
 
 impl CardRepository for SqliteCardRepository {
-    fn created_on(&self, day: Date) -> GraphResult<usize> {
-        let count: u32 = self.db.query_row(
+    fn created_on(&self, day: Date) -> GraphResult<u32> {
+        Ok(self.db.query_row(
             "SELECT COUNT(*) FROM card WHERE created_day = ?",
             [day_to_string(day)],
             |row| row.get(0),
-        )?;
-        Ok(count as usize)
+        )?)
     }
 
-    fn kept_without_card(&self, kind: CardKind, limit: usize) -> GraphResult<Vec<Concept>> {
+    fn kept_without_card(&self, kind: CardKind, limit: u32) -> GraphResult<Vec<Concept>> {
         collect(
             &self.db,
-            "SELECT slug, term, definition, example, difficulty, status, created_day \
+            &format!(
+                "SELECT {CONCEPT_COLUMNS} \
              FROM concept_rank INNER JOIN concept ON concept.slug = concept_rank.concept \
              WHERE status = ? AND NOT EXISTS (SELECT 1 FROM card WHERE card.concept = slug AND card.kind = ?) \
-             ORDER BY priority DESC, slug LIMIT ?",
-            params![
-                ConceptStatus::Kept.name(),
-                kind.name(),
-                i64::try_from(limit).unwrap_or(i64::MAX)
-            ],
+             ORDER BY priority DESC, slug LIMIT ?"
+            ),
+            params![ConceptStatus::Kept.name(), kind.name(), limit],
             to_concept,
         )
     }

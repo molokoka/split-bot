@@ -1,5 +1,6 @@
 use anyhow::{Context, bail};
-use learn_graph::{ConceptRepository, DistilledDay, SqliteConceptRepository, import_day};
+use learn_core::contracts::TermList;
+use learn_graph::{ConceptRepository, SqliteConceptRepository, import_day, read_distilled_day};
 use split_storage::connect_database;
 
 const USAGE: &str = "usage: learn-import --db PATH < distilled-day.json";
@@ -14,10 +15,10 @@ fn main() -> anyhow::Result<()> {
     }
 
     let input = std::io::read_to_string(std::io::stdin()).context("reading the distilled day")?;
-    let day = DistilledDay::from_json(&input)?;
+    let day = read_distilled_day(&input)?;
     let db = connect_database(path).context("opening the database")?;
     import_day(&db, &day)?;
     let terms = SqliteConceptRepository::new(db).terms()?;
-    println!("{}", serde_json::json!({ "terms": terms }));
+    println!("{}", serde_json::to_string(&TermList { terms })?);
     Ok(())
 }

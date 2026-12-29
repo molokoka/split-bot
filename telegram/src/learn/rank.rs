@@ -1,50 +1,34 @@
-use std::rc::Rc;
-
-use learn_core::html::{RankRow, render_rank};
 use learn_graph::{ConceptRepository, ConceptStatus, RankedConcept, SqliteConceptRepository};
 
-use super::Learn;
-use super::owner::{OwnerCommand, OwnerCommandHandler};
+use super::chat::{OwnerChat, OwnerMessage};
+use super::view::render_rank;
+use super::{Installed, Learn};
 use crate::BotResult;
-use crate::api::{InputRichMessage, TelegramApi};
 
 const LONGEST_RANKING: usize = 20;
 
-pub fn command(learn: &Learn) -> OwnerCommandHandler {
-    let command = RankCommand {
-        concept_repository: SqliteConceptRepository::new(learn.db.clone()),
-        telegram_api: learn.telegram_api.clone(),
-    };
-    Box::new(move |context| command.handle(context))
-}
-
-struct RankCommand {
-    concept_repository: SqliteConceptRepository,
-    telegram_api: Rc<dyn TelegramApi>,
-}
-
-impl RankCommand {
-    fn handle(&self, command: &OwnerCommand) -> BotResult<()> {
-        let rows: Vec<RankRow> = self
-            .concept_repository
-            .ranked()?
-            .into_iter()
-            .filter(|it| it.status != ConceptStatus::Skipped)
-            .take(LONGEST_RANKING)
-            .map(row)
-            .collect();
-        self.telegram_api
-            .send_rich_message(command.chat_id, &InputRichMessage::html(render_rank(&rows)), None)?;
-        Ok(())
+pub fn install(learn: &Learn, installed: Installed) -> Installed {
+    let chat = OwnerChat::new(learn);
+    let concept_repository = SqliteConceptRepository::new(learn.db.clone());
+    Installed {
+        routes: installed
+            .routes
+            .on_command("rank", Box::new(move |_| send_rank(&chat, &concept_repository))),
+        ..installed
     }
 }
 
-fn row(concept: RankedConcept) -> RankRow {
-    RankRow {
-        term: concept.term,
-        usage: concept.usage,
-        connections: concept.connections,
-        familiarity: concept.familiarity,
-        priority: concept.priority,
-    }
+fn send_rank(chat: &OwnerChat, concept_repository: &dyn ConceptRepository) -> BotResult<()> {
+    let shown: Vec<RankedConcept> = concept_repository
+        .ranked()?
+        .into_iter()
+        .filter(|it| it.status != ConceptStatus::Skipped)
+        .take(LONGEST_RANKING)
+        .collect();
+    chat.send(&OwnerMessage {
+        about: "the ranking".to_string(),
+        html: render_rank(&shown),
+        buttons: Vec::new(),
+    })?;
+    Ok(())
 }

@@ -23,4 +23,6 @@ ureq.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+learn-distiller = { path = "../learn/distiller" }
+learn-miner = { path = "../learn/miner" }
 tempfile = "3"

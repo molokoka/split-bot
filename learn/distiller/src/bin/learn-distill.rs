@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
-use learn_distiller::{ClaudeCli, MinedDay, TermList, distill};
+use learn_core::contracts::{MinedDay, TermList};
+use learn_distiller::{ClaudeCli, distill};
 use serde::de::DeserializeOwned;
 
 const USAGE: &str = "usage: learn-distill --mined mined-day.json [--terms terms.json]";

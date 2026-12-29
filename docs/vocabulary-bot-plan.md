@@ -27,10 +27,10 @@ terms.json         ◀─ ssh ──  (import prints the term list)
 | `learn-miner` | `learn/miner` | transcript reading, question filter, mention counting, bin `learn-mine` | reads files |
 | `learn-distiller` | `learn/distiller` | prompt, response parsing, merging, bin `learn-distill` | runs `claude -p` |
 | `learn-graph` | `learn/graph` | concept, edge, sighting, card and review repositories, import, ranking, bin `learn-import` | SQLite |
-| `learn-core` | `learn/core` | review scheduling, HTML rendering of digest, card, rank and map messages | none |
+| `learn-core` | `learn/core` | the contracts below as Rust types, days, slugs, daily limits, review scheduling | none |
 
-The crates talk through the JSON files below, not through shared Rust types, so each track can
-be built alone. Each crate owns the structs for what it reads and writes. The V4 migration goes
+The commands talk through the JSON files below. Their structs live once, in `learn_core::contracts`,
+and the bot renders its HTML in `telegram/src/learn/view.rs`. `learn/CONTEXT.md` holds the words we use. The V4 migration goes
 into the existing `storage` crate, because the bot has one database and one migration history.
 
 ## Contracts

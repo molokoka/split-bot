@@ -1,0 +1,9 @@
+flowchart TD
+  N[send_each: next item] --> S[Send it]
+  S -->|accepted| O[on_sent: digest confirms it]
+  S -->|message rejected| L[Log, skip it]
+  S -->|anything else| E[Log, stop, return the error]
+  O --> N
+  L --> N
+  E --> D[Digest: job retries in 10 min]
+  E --> C[Cards: stay due for /review]

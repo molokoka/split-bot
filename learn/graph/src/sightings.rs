@@ -1,27 +1,16 @@
 use std::rc::Rc;
 
+use learn_core::named;
 use rusqlite::{Connection, params};
 use time::Date;
 
 use crate::GraphResult;
 use crate::columns::{collect, day_column, day_to_string, named_column};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SightingKind {
-    Asked,
-    Mentioned,
-}
-
-impl SightingKind {
-    pub fn name(self) -> &'static str {
-        match self {
-            SightingKind::Asked => "asked",
-            SightingKind::Mentioned => "mentioned",
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<Self> {
-        [Self::Asked, Self::Mentioned].into_iter().find(|it| it.name() == name)
+named! {
+    pub enum SightingKind {
+        Asked => "asked",
+        Mentioned => "mentioned",
     }
 }
 

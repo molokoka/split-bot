@@ -1,5 +1,6 @@
 use split_telegram::api::{InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, RichBlockTableCell};
 
+use crate::support::readable::readable_html;
 use crate::support::{ChatEvent, bot_sent, button_label_on, newest_force_reply_prompt, render_chat, visible_buttons};
 
 fn sent(message_id: i64, text: &str, keyboard: Option<InlineKeyboardMarkup>, is_force_reply: bool) -> ChatEvent {
@@ -158,6 +159,35 @@ fn renders_an_html_message_as_its_source() {
         render(&[sent_rich(1, InputRichMessage::html("<p>Q</p>\n<p>A</p>"))]),
         "#1 bot:\n     <p>Q</p>\n     <p>A</p>"
     );
+}
+
+#[test]
+fn the_readable_view_shows_an_html_message_the_way_the_chat_does() {
+    for (html, shown) in [
+        (
+            "<h3>lock file — kept</h3>\n<p>Pins <b>exact</b> versions.</p>",
+            vec!["# lock file — kept", "Pins exact versions."],
+        ),
+        ("<p><i>npm ci<br>pnpm install</i></p>", vec!["npm ci", "pnpm install"]),
+        (
+            "<p><tg-spoiler>type: alias<br>interface: shape</tg-spoiler></p>",
+            vec!["(hidden: type: alias", "interface: shape)"],
+        ),
+        ("<p>&lt;b&gt; &amp;amp; &amp;lt;</p>", vec!["<b> &amp; &lt;"]),
+        (
+            "<h3>zod</h3>\n<table bordered striped><tr><th>Term</th><th>Usage</th></tr>\n\
+             <tr><td>a &lt; b</td><td align=\"right\">12</td></tr></table>\n<p>After.</p>",
+            vec!["# zod", "| Term  | Usage |", "| a < b | 12    |", "After."],
+        ),
+    ] {
+        assert_eq!(readable_html(html), shown, "{html}");
+    }
+}
+
+#[test]
+#[should_panic(expected = "the readable view knows no such tag")]
+fn the_readable_view_refuses_a_tag_it_does_not_know() {
+    readable_html("<p><u>lock file</u></p>");
 }
 
 #[test]

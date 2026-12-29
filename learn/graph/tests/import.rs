@@ -2,14 +2,14 @@ mod common;
 
 use common::*;
 use learn_graph::{
-    Concept, ConceptRepository, ConceptStatus, DistilledDay, Sighting, SightingKind, SightingRepository,
-    SqliteConceptRepository, SqliteSightingRepository, import_day,
+    Concept, ConceptRepository, ConceptStatus, Sighting, SightingKind, SightingRepository, SqliteConceptRepository,
+    SqliteSightingRepository, import_day, read_distilled_day,
 };
 use serde_json::json;
 use time::macros::date;
 
 fn rejection(t: &TestDatabase, file: &str) -> String {
-    DistilledDay::from_json(file)
+    read_distilled_day(file)
         .and_then(|day| import_day(&t.db, &day))
         .unwrap_err()
         .to_string()

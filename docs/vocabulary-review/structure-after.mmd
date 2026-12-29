@@ -1,0 +1,11 @@
+flowchart LR
+  main[main.rs] --> install[learn install]
+  install --> features[digest, review, rank]
+  features --> chat[OwnerChat]
+  features --> view[view.rs: HTML]
+  chat --> api[TelegramApi]
+  features --> graph[learn-graph]
+  view --> graph
+  graph --> core[learn-core: contracts, schedule]
+  miner[learn-miner] --> core
+  distiller[learn-distiller] --> core

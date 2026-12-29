@@ -11,11 +11,11 @@ mod reviews;
 mod sightings;
 
 pub use cards::{Card, CardKind, CardRepository, NewCard, SqliteCardRepository};
-pub use concepts::{Concept, ConceptRepository, ConceptStatus, RankedConcept, SqliteConceptRepository, Term};
+pub use concepts::{Concept, ConceptRepository, ConceptStatus, RankedConcept, SqliteConceptRepository};
 pub use daily_runs::{DailyRunRepository, SqliteDailyRunRepository};
 pub use digests::{DigestEntry, DigestRepository, SqliteDigestRepository};
-pub use distilled_day::{DistilledConcept, DistilledDay, DistilledEdge, DistilledSighting, Mention};
-pub use edges::{Edge, EdgeDirection, EdgeKind, EdgeRepository, Neighbour, SqliteEdgeRepository};
+pub use distilled_day::read_distilled_day;
+pub use edges::{Edge, EdgeDirection, EdgeRepository, Neighbour, SqliteEdgeRepository};
 pub use error::{GraphError, GraphResult};
 pub use import::import_day;
 pub use reviews::{Review, ReviewRepository, SqliteReviewRepository};

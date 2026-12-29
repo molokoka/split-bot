@@ -3,9 +3,6 @@ package split.e2e.smoke
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 
-private const val GROUP_ID = -100L
-private const val CARD_MESSAGE = 1L
-
 @CaptureLogs
 class CardReviewSmokeSpec :
     StringSpec({
@@ -16,26 +13,25 @@ class CardReviewSmokeSpec :
         "the owner reviews the card of the day" {
             environment.botDatabase().givenDueCard("lock file", "Records exact versions.")
             val dm = environment.telegramDm(ALICE)
-            val group = environment.telegramChat(GROUP_ID).apply { cast(ALICE) }
 
-            group.say("alice", "good morning")
-            dm.rendered() shouldBe
+            environment.letTheDailyJobsRun()
+            dm.readable() shouldBe
                 """
                 #1 bot:
-                     <p><b>What is “lock file”?</b></p>
-                     <p><tg-spoiler>Records exact versions.</tg-spoiler></p>
+                     What is “lock file”?
+                     (hidden: Records exact versions.)
                      [Again] [Good] [Easy]
                 """.trimIndent()
 
-            dm.tap("alice", "Good", onMessage = CARD_MESSAGE)
+            dm.tap("alice", "Good", onMessageShowing = "lock file")
             dm.say("alice", "/review")
 
-            dm.rendered() shouldBe
+            dm.readable() shouldBe
                 """
                 #1 bot:
-                     <p><b>What is “lock file”?</b></p>
-                     <p><tg-spoiler>Records exact versions.</tg-spoiler></p>
-                     <p>Good · next review <date></p>
+                     What is “lock file”?
+                     (hidden: Records exact versions.)
+                     Good · next review <date>
                 [alice] taps [Good] on #1
                 [alice] /review
                 #3 bot: Nothing to review today.

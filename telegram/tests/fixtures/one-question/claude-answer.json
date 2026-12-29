@@ -1,0 +1,11 @@
+{
+  "concepts": [
+    {
+      "slug": "lock-file",
+      "term": "lock file",
+      "definition": "A file that records the exact version of every installed package.",
+      "example": "package-lock.json pins zod to one version."
+    }
+  ],
+  "exchanges": [{ "id": 0, "slug": "lock-file" }]
+}

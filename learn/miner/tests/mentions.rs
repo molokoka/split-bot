@@ -5,7 +5,7 @@ use serde_json::json;
 
 const LOCK_FILE: (&str, &str) = ("lock-file", "lock file");
 
-fn count(text: &str, term: &str) -> usize {
+fn count(text: &str, term: &str) -> u32 {
     Transcripts::of(&[assistant(text)])
         .mentions(&[("slug", term)])
         .first()

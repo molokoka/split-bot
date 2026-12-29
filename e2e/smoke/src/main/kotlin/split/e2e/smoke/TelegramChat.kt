@@ -24,6 +24,11 @@ private fun expenseTableOf(state: MessageState): RichTable? =
 
 private fun isExpenseHeader(row: List<RichTableCell>?): Boolean = row?.firstOrNull()?.text == EXPENSE_HEADER
 
+private fun headingOf(state: MessageState?): String {
+    val html = state?.richMessage?.html ?: return ""
+    return readableHtml(html).firstOrNull().orEmpty()
+}
+
 private fun isEmptyExpenseList(state: MessageState): Boolean =
     state.richMessage
         ?.blocks
@@ -89,6 +94,23 @@ class TelegramChat(
         post(PostCallbackQuery(chat, personaOf(actor).user, messageId, callbackData))
     }
 
+    suspend fun tap(
+        actor: String,
+        label: String,
+        onMessageShowing: String,
+    ) {
+        val events = control.chat(chatId)
+        val messages = foldMessageStates(events)
+        val matches =
+            visibleButtons(events, label)
+                .map { it.first }
+                .filter { onMessageShowing in headingOf(messages[it]) }
+        val messageId =
+            matches.singleOrNull()
+                ?: fail("Expected one message headed \"$onMessageShowing\" with \"$label\", found $matches.", events)
+        tap(actor, label, onMessage = messageId)
+    }
+
     suspend fun replyToPrompt(
         actor: String,
         text: String,
@@ -136,6 +158,8 @@ class TelegramChat(
     }
 
     suspend fun rendered(): String = maskVolatile(renderChat(control.chat(chatId)))
+
+    suspend fun readable(): String = maskVolatile(renderChat(control.chat(chatId), ::readableHtml))
 
     private suspend fun post(update: PostUpdate) {
         await(control.postUpdate(update).updateId)

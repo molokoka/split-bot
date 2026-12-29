@@ -1,7 +1,7 @@
 use learn_graph::ConceptStatus;
 use split_telegram::api::Refusal;
 
-use crate::support::{OWNER_ID, SendFailure, World, concept_message};
+use crate::support::{OWNER_ID, SendFailure, World, concept_message, refusal};
 
 fn with_two_concepts() -> World {
     let w = World::new();
@@ -21,23 +21,8 @@ fn concepts(numbers: impl IntoIterator<Item = usize>) -> Vec<String> {
     numbers.into_iter().map(|it| format!("concept {it:02}")).collect()
 }
 
-fn refusal(code: impl Into<Option<i64>>, reason: &str) -> Refusal {
-    Refusal {
-        code: code.into(),
-        reason: Some(reason.into()),
-    }
-}
-
 fn rejection() -> Refusal {
     refusal(400, "Bad Request: can't parse entities")
-}
-
-fn days_recorded(w: &World) -> Vec<String> {
-    let mut statement =
-        w.db.prepare("SELECT day FROM daily_run WHERE job = 'digest' ORDER BY day")
-            .unwrap();
-    let days = statement.query_map([], |r| r.get(0)).unwrap();
-    days.collect::<Result<_, _>>().unwrap()
 }
 
 #[test]
@@ -79,7 +64,7 @@ fn each_candidate_gets_its_own_message_in_the_owners_private_chat_by_priority() 
     assert_eq!(w.chat(), two_concepts());
     let chats: Vec<i64> = w.api.sent_rich_messages().into_iter().map(|it| it.0).collect();
     assert_eq!(chats, vec![OWNER_ID; 2]);
-    assert_eq!(days_recorded(&w), vec!["2026-12-28"]);
+    assert_eq!(w.days_recorded("digest"), vec!["2026-12-28"]);
 }
 
 #[test]
@@ -93,11 +78,11 @@ fn after_a_failed_send_only_the_missing_concepts_are_sent_ten_minutes_later() {
         w.import(&[("zod", 50)]);
         w.poll_at("2026-12-28T07:09:59Z");
         assert_eq!(w.concepts_in_chat(), concepts(1..failing), "send {failing} fails");
-        assert_eq!(days_recorded(&w), Vec::<String>::new());
+        assert_eq!(w.days_recorded("digest"), Vec::<String>::new());
 
         w.poll_at("2026-12-28T07:10:00Z");
         assert_eq!(w.concepts_in_chat(), concepts(1..=5), "send {failing} fails");
-        assert_eq!(days_recorded(&w), vec!["2026-12-28"]);
+        assert_eq!(w.days_recorded("digest"), vec!["2026-12-28"]);
     }
 }
 
@@ -120,7 +105,7 @@ fn concepts_not_confirmed_come_back_the_next_day_and_confirmed_ones_do_not() {
     expected.push("zod".into());
     expected.extend(concepts([3, 4, 5, 6]));
     assert_eq!(w.concepts_in_chat(), expected);
-    assert_eq!(days_recorded(&w), vec!["2026-12-29"]);
+    assert_eq!(w.days_recorded("digest"), vec!["2026-12-29"]);
 }
 
 #[test]
@@ -147,7 +132,7 @@ fn a_rejected_concept_is_skipped_and_tried_again_the_next_day() {
 
         w.poll_at("2026-12-28T07:00:00Z");
         assert_eq!(w.concepts_in_chat(), expected, "{name}");
-        assert_eq!(days_recorded(&w), vec!["2026-12-28"], "{name}");
+        assert_eq!(w.days_recorded("digest"), vec!["2026-12-28"], "{name}");
 
         w.poll_at("2026-12-28T07:10:00Z");
         assert_eq!(w.api.rich_send_attempts.get(), count, "{name}");
@@ -170,12 +155,12 @@ fn a_stop_after_a_rejection_tries_every_missing_concept_again() {
     w.poll_at("2026-12-28T07:00:00Z");
     assert_eq!(w.concepts_in_chat(), concepts([1, 3]));
     assert_eq!(w.api.rich_send_attempts.get(), 4);
-    assert_eq!(days_recorded(&w), Vec::<String>::new());
+    assert_eq!(w.days_recorded("digest"), Vec::<String>::new());
 
     w.api.accept_every_concept();
     w.poll_at("2026-12-28T07:10:00Z");
     assert_eq!(w.concepts_in_chat(), concepts([1, 3, 2, 4, 5]));
-    assert_eq!(days_recorded(&w), vec!["2026-12-28"]);
+    assert_eq!(w.days_recorded("digest"), vec!["2026-12-28"]);
 }
 
 #[test]
@@ -204,12 +189,12 @@ fn anything_but_a_rejected_message_stops_the_sending() {
         w.poll_at("2026-12-28T07:09:59Z");
         assert_eq!(w.concepts_in_chat(), concepts([1]), "{name}");
         assert_eq!(w.api.rich_send_attempts.get(), 2, "{name}");
-        assert_eq!(days_recorded(&w), Vec::<String>::new(), "{name}");
+        assert_eq!(w.days_recorded("digest"), Vec::<String>::new(), "{name}");
 
         w.api.accept_every_concept();
         w.poll_at("2026-12-28T07:10:00Z");
         assert_eq!(w.concepts_in_chat(), concepts(1..=5), "{name}");
-        assert_eq!(days_recorded(&w), vec!["2026-12-28"], "{name}");
+        assert_eq!(w.days_recorded("digest"), vec!["2026-12-28"], "{name}");
     }
 }
 
@@ -223,7 +208,7 @@ fn concepts_below_five_rejected_ones_wait_until_those_are_accepted() {
     w.poll_at("2026-12-28T07:00:00Z");
     w.poll_at("2026-12-29T07:00:00Z");
     assert_eq!(w.chat(), "");
-    assert_eq!(days_recorded(&w), vec!["2026-12-28", "2026-12-29"]);
+    assert_eq!(w.days_recorded("digest"), vec!["2026-12-28", "2026-12-29"]);
 
     w.api.accept_every_concept();
     w.poll_at("2026-12-30T07:00:00Z");
@@ -243,7 +228,7 @@ fn a_list_that_is_fully_confirmed_is_recorded_without_sending() {
     w.poll_at("2026-12-28T07:00:30Z");
 
     assert_eq!(w.chat(), two_concepts());
-    assert_eq!(days_recorded(&w), vec!["2026-12-28"]);
+    assert_eq!(w.days_recorded("digest"), vec!["2026-12-28"]);
 }
 
 #[test]
@@ -281,7 +266,7 @@ fn a_day_the_bot_was_down_is_not_made_up_for() {
     w.poll_at("2026-12-29T23:59:59Z");
 
     assert_eq!(w.concepts_in_chat(), concepts(1..=5));
-    assert_eq!(days_recorded(&w), vec!["2026-12-29"]);
+    assert_eq!(w.days_recorded("digest"), vec!["2026-12-29"]);
 }
 
 #[test]

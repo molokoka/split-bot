@@ -1,34 +1,19 @@
 use std::rc::Rc;
 
+use learn_core::contracts::Term;
+use learn_core::named;
 use rusqlite::{Connection, OptionalExtension, Row, params};
-use serde::Serialize;
 use time::Date;
 
 use crate::columns::{collect, day_column, day_to_string, named_column};
 use crate::{GraphError, GraphResult};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ConceptStatus {
-    Candidate,
-    Kept,
-    Skipped,
-    Known,
-}
-
-impl ConceptStatus {
-    pub fn name(self) -> &'static str {
-        match self {
-            ConceptStatus::Candidate => "candidate",
-            ConceptStatus::Kept => "kept",
-            ConceptStatus::Skipped => "skipped",
-            ConceptStatus::Known => "known",
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<Self> {
-        [Self::Candidate, Self::Kept, Self::Skipped, Self::Known]
-            .into_iter()
-            .find(|it| it.name() == name)
+named! {
+    pub enum ConceptStatus {
+        Candidate => "candidate",
+        Kept => "kept",
+        Skipped => "skipped",
+        Known => "known",
     }
 }
 
@@ -41,12 +26,6 @@ pub struct Concept {
     pub difficulty: i64,
     pub status: ConceptStatus,
     pub created_day: Date,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct Term {
-    pub slug: String,
-    pub term: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -79,6 +58,8 @@ impl SqliteConceptRepository {
         Self { db }
     }
 }
+
+pub(crate) const CONCEPT_COLUMNS: &str = "slug, term, definition, example, difficulty, status, created_day";
 
 pub(crate) fn to_concept(row: &Row) -> rusqlite::Result<Concept> {
     Ok(Concept {
@@ -115,7 +96,7 @@ impl ConceptRepository for SqliteConceptRepository {
         Ok(self
             .db
             .query_row(
-                "SELECT slug, term, definition, example, difficulty, status, created_day FROM concept WHERE slug = ?",
+                &format!("SELECT {CONCEPT_COLUMNS} FROM concept WHERE slug = ?"),
                 [slug],
                 to_concept,
             )

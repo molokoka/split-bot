@@ -1,0 +1,12 @@
+flowchart TD
+  S[Claude Code session] --> M[learn-mine: finds questions]
+  M -->|mined-day.json| D[learn-distill: Claude names concepts]
+  D -->|distilled-day.json| I[learn-import: stores the day]
+  I --> G[(SQLite graph)]
+  I -->|terms.json| M
+  G --> R[concept_rank: one order for all]
+  R --> DG[Digest: a concept a message]
+  DG -->|owner taps Keep| C[Card made next morning]
+  C --> Q[Card sent when due]
+  Q -->|owner taps a grade| P[Next due day: 1 3 7 16 35]
+  P --> Q

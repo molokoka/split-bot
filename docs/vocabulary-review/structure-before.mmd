@@ -1,0 +1,7 @@
+flowchart LR
+  main[main.rs: names every command, prefix and job] --> features[digest, review, rank: each sends, redraws and answers by hand]
+  features --> api[TelegramApi]
+  features -->|copied into view structs| html[learn-core html]
+  features --> graph[learn-graph: contracts copy 3]
+  miner[learn-miner: contracts copy 1]
+  distiller[learn-distiller: contracts copy 2]

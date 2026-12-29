@@ -1,7 +1,8 @@
 mod common;
 
 use common::*;
-use learn_graph::{Edge, EdgeDirection, EdgeKind, EdgeRepository, Neighbour, SqliteEdgeRepository};
+use learn_core::contracts::EdgeKind;
+use learn_graph::{Edge, EdgeDirection, EdgeRepository, Neighbour, SqliteEdgeRepository};
 
 fn neighbour(slug: &str, kind: EdgeKind, direction: EdgeDirection) -> Neighbour {
     Neighbour {

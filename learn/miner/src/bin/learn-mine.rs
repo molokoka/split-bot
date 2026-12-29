@@ -1,9 +1,8 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, bail};
-use learn_miner::{TermList, mine};
-use time::Date;
-use time::macros::format_description;
+use learn_core::contracts::TermList;
+use learn_miner::mine;
 
 const USAGE: &str = "usage: learn-mine --day YYYY-MM-DD [--terms terms.json] [--projects-dir DIR]";
 
@@ -23,7 +22,8 @@ fn main() -> anyhow::Result<()> {
     }
 
     let day = day.context(USAGE)?;
-    let day = Date::parse(&day, format_description!("[year]-[month]-[day]"))
+    let day = learn_core::day::parse(&day)
+        .ok()
         .with_context(|| format!("{day} is not a day\n{USAGE}"))?;
     let terms = match terms_path {
         Some(path) => {
