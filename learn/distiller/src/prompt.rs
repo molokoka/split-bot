@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::contracts::{Exchange, MinedDay, Term, TermList};
+use learn_core::contracts::{Exchange, MinedDay, Term, TermList};
 
 const INSTRUCTIONS: &str = r#"You build a personal vocabulary from questions a software developer asked a coding assistant.
 

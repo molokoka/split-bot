@@ -1,5 +1,4 @@
 use learn_graph::ConceptStatus;
-use split_telegram::learn::digest;
 use split_telegram::learn::owner::{OwnerCommandHandler, OwnerRoutes, OwnerTapHandler};
 use split_telegram::poll::PollLoop;
 
@@ -198,17 +197,15 @@ fn recording_tap(calls: &Rc<RefCell<Vec<String>>>, name: &'static str) -> OwnerT
     Box::new(move |tap| {
         calls
             .borrow_mut()
-            .push(format!("{name}({}, {}, {})", tap.chat_id, tap.message_id, tap.data));
+            .push(format!("{name}({}, {})", tap.message_id, tap.data));
         Ok(())
     })
 }
 
 fn recording_command(calls: &Rc<RefCell<Vec<String>>>, name: &'static str) -> OwnerCommandHandler {
     let calls = calls.clone();
-    Box::new(move |command| {
-        calls
-            .borrow_mut()
-            .push(format!("{name}({}, {})", command.chat_id, command.args));
+    Box::new(move |args| {
+        calls.borrow_mut().push(format!("{name}({args})"));
         Ok(())
     })
 }
@@ -232,10 +229,10 @@ fn each_owner_command_and_button_reaches_its_own_handler() {
     assert_eq!(
         calls.take(),
         vec![
-            "review(1, now please)",
-            "rank(1, )",
-            "card(1, 5, 7:good)",
-            "digest(1, 6, 2026-12-28:3:keep)"
+            "review(now please)",
+            "rank()",
+            "card(5, 7:good)",
+            "digest(6, 2026-12-28:3:keep)"
         ]
     );
     assert!(w.api.sent_messages().is_empty());
@@ -243,8 +240,7 @@ fn each_owner_command_and_button_reaches_its_own_handler() {
 
 #[test]
 fn a_learn_button_nobody_handles_says_so_and_never_reaches_the_split_flow() {
-    let calls = Rc::new(RefCell::new(Vec::new()));
-    for data in ["learn:card:7:good", "learn:nosuch:1", "learn:"] {
+    for data in ["learn:map:lock-file", "learn:nosuch:1", "learn:"] {
         let w = with_digest();
         w.owner_taps_data(1, data);
 
@@ -258,12 +254,4 @@ fn a_learn_button_nobody_handles_says_so_and_never_reaches_the_split_flow() {
         let groups: i64 = w.db.query_row("SELECT COUNT(*) FROM group_", [], |r| r.get(0)).unwrap();
         assert_eq!(groups, 0, "{data}");
     }
-
-    let w = World::new();
-    let routes = OwnerRoutes::new(&w.learn())
-        .on_callback("digest", digest::tap(&w.learn()))
-        .on_callback("card", recording_tap(&calls, "card"));
-    w.run_bot(PollLoop::new(w.api.clone(), w.split_router().with_owner_routes(routes)));
-    w.owner_taps_data(1, "learn:card:7:good");
-    assert_eq!(calls.take(), vec!["card(1, 1, 7:good)"]);
 }

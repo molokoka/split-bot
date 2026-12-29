@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use learn_core::slug::is_slug;
 use serde::{Deserialize, Deserializer};
 
 #[derive(Debug, Deserialize)]
@@ -81,15 +82,6 @@ impl Response {
         }
         Ok(())
     }
-}
-
-fn is_slug(text: &str) -> bool {
-    text.split('-').all(|part| {
-        !part.is_empty()
-            && part
-                .chars()
-                .all(|char| char.is_ascii_lowercase() || char.is_ascii_digit())
-    })
 }
 
 fn without_code_fence(text: &str) -> &str {

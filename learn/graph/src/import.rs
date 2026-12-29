@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use learn_core::contracts::DistilledDay;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::{
-    Concept, ConceptRepository, ConceptStatus, DistilledDay, Edge, EdgeRepository, GraphError, GraphResult, Sighting,
-    SightingKind, SightingRepository, SqliteConceptRepository, SqliteEdgeRepository, SqliteSightingRepository,
+    Concept, ConceptRepository, ConceptStatus, Edge, EdgeRepository, GraphError, GraphResult, Sighting, SightingKind,
+    SightingRepository, SqliteConceptRepository, SqliteEdgeRepository, SqliteSightingRepository,
 };
 
 pub fn import_day(db: &Rc<Connection>, day: &DistilledDay) -> GraphResult<()> {
@@ -24,7 +25,7 @@ pub fn import_day(db: &Rc<Connection>, day: &DistilledDay) -> GraphResult<()> {
             term: concept.term.clone(),
             definition: concept.definition.clone(),
             example: concept.example.clone(),
-            difficulty: concept.difficulty,
+            difficulty: i64::from(concept.difficulty),
             status: ConceptStatus::Candidate,
             created_day: day.day,
         })?;
@@ -54,15 +55,20 @@ fn sightings_of(day: &DistilledDay) -> Vec<Sighting> {
             .iter()
             .map(|it| (&concept.slug, &it.session_id, &it.project, SightingKind::Asked, 1))
     });
-    let mentioned = day
-        .mentions
-        .iter()
-        .map(|it| (&it.slug, &it.session_id, &it.project, SightingKind::Mentioned, it.count));
+    let mentioned = day.mentions.iter().map(|it| {
+        (
+            &it.slug,
+            &it.session_id,
+            &it.project,
+            SightingKind::Mentioned,
+            i64::from(it.count),
+        )
+    });
 
     let mut by_key: BTreeMap<_, Sighting> = BTreeMap::new();
     for (concept, session_id, project, kind, count) in asked.chain(mentioned) {
         by_key
-            .entry((concept, session_id, kind.name()))
+            .entry((concept, session_id, kind))
             .and_modify(|it| it.count += count)
             .or_insert_with(|| Sighting {
                 concept: concept.clone(),

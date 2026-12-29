@@ -1,6 +1,9 @@
 use time::{Date, Duration};
 
-pub const MAX_NEW_CARDS_PER_DAY: usize = 5;
+use crate::named;
+
+pub const MAX_NEW_CONCEPTS_PER_DAY: u32 = 5;
+pub const MAX_NEW_CARDS_PER_DAY: u32 = 5;
 
 const STEP_DAYS: [i64; 5] = [1, 3, 7, 16, 35];
 
@@ -28,26 +31,11 @@ impl Step {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Grade {
-    Again,
-    Good,
-    Easy,
-}
-
-impl Grade {
-    pub fn name(self) -> &'static str {
-        match self {
-            Grade::Again => "again",
-            Grade::Good => "good",
-            Grade::Easy => "easy",
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<Self> {
-        [Self::Again, Self::Good, Self::Easy]
-            .into_iter()
-            .find(|it| it.name() == name)
+named! {
+    pub enum Grade {
+        Again => "again",
+        Good => "good",
+        Easy => "easy",
     }
 }
 
@@ -82,6 +70,6 @@ pub fn review(step: Step, grade: Grade, today: Date) -> Placement {
     Placement::after_review(next, today)
 }
 
-pub fn new_cards_allowed(created_today: usize) -> usize {
+pub fn new_cards_allowed(created_today: u32) -> u32 {
     MAX_NEW_CARDS_PER_DAY.saturating_sub(created_today)
 }

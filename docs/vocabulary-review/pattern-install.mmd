@@ -1,0 +1,12 @@
+sequenceDiagram
+  participant M as main.rs
+  participant L as learn install
+  participant F as each feature
+  participant I as Installed
+  M->>L: install(Learn)
+  L->>I: empty routes and jobs
+  loop digest, review, rank
+    L->>F: install(Learn, Installed)
+    F->>I: adds its command, button, job
+  end
+  L-->>M: routes and jobs

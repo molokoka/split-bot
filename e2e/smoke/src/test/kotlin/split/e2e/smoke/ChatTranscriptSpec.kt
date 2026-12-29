@@ -1,5 +1,6 @@
 package split.e2e.smoke
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.property.Arb
@@ -31,6 +32,19 @@ private val maskingCases =
         "@bobby" to "@bobby",
     )
 
+private val readableCases =
+    listOf(
+        "<h3>lock file — kept</h3>\n<p>Pins <b>exact</b> versions.</p>" to
+            listOf("# lock file — kept", "Pins exact versions."),
+        "<p><i>npm ci<br>pnpm install</i></p>" to listOf("npm ci", "pnpm install"),
+        "<p><tg-spoiler>type: alias<br>interface: shape</tg-spoiler></p>" to
+            listOf("(hidden: type: alias", "interface: shape)"),
+        "<p>&lt;b&gt; &amp;amp; &amp;lt;</p>" to listOf("<b> &amp; &lt;"),
+        "<h3>zod</h3>\n<table bordered striped><tr><th>Term</th><th>Usage</th></tr>\n" +
+            "<tr><td>a &lt; b</td><td align=\"right\">12</td></tr></table>\n<p>After.</p>" to
+            listOf("# zod", "| Term  | Usage |", "| a < b | 12    |", "After."),
+    )
+
 private val DATE_TOKEN = Regex("""\b\d{4}-\d{2}-\d{2}\b""")
 private val ID_TOKEN = Regex("""\b[0-9a-f]{8}\b""")
 
@@ -59,6 +73,16 @@ class ChatTranscriptSpec :
 
             renderChat(events.take(1)) shouldBe "#1 bot:\n     <p>lock file</p>\n     [Keep]"
             renderChat(events) shouldBe "#1 bot:\n     <p>lock file</p>\n     <p>kept</p>"
+        }
+
+        readableCases.forEach { (html, shown) ->
+            "the readable view shows html the way the chat does: ${shown.first()}" {
+                readableHtml(html) shouldBe shown
+            }
+        }
+
+        "the readable view refuses a tag it does not know" {
+            shouldThrow<IllegalArgumentException> { readableHtml("<p><u>lock file</u></p>") }
         }
 
         "masking leaves text without dates or ids unchanged" {

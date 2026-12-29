@@ -1,34 +1,10 @@
 use std::rc::Rc;
 
+use learn_core::contracts::EdgeKind;
 use rusqlite::{Connection, params};
-use serde::Deserialize;
 
 use crate::GraphResult;
 use crate::columns::{collect, named_column};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum EdgeKind {
-    AskedAfter,
-    PrerequisiteOf,
-    ContrastsWith,
-}
-
-impl EdgeKind {
-    pub fn name(self) -> &'static str {
-        match self {
-            EdgeKind::AskedAfter => "asked_after",
-            EdgeKind::PrerequisiteOf => "prerequisite_of",
-            EdgeKind::ContrastsWith => "contrasts_with",
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<Self> {
-        [Self::AskedAfter, Self::PrerequisiteOf, Self::ContrastsWith]
-            .into_iter()
-            .find(|it| it.name() == name)
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Edge {

@@ -1,7 +1,10 @@
 use std::collections::HashMap;
 
+use learn_core::contracts::{
+    DistilledConcept, DistilledDay, DistilledEdge, DistilledSighting, EdgeKind, Exchange, MinedDay, TermList,
+};
+
 use crate::claude::{LanguageModel, ModelError};
-use crate::contracts::{DistilledConcept, DistilledDay, Edge, EdgeKind, Exchange, MinedDay, Sighting, TermList};
 use crate::prompt::prompt_for;
 use crate::response::{DescribedConcept, Response};
 
@@ -22,7 +25,7 @@ pub fn distill(mined: &MinedDay, known: &TermList, model: &dyn LanguageModel) ->
             .map_err(|reason| DistillError::InvalidResponse { reason, response })?
     };
     Ok(DistilledDay {
-        day: mined.day.clone(),
+        day: mined.day,
         concepts,
         mentions: mined.mentions.clone(),
     })
@@ -37,9 +40,10 @@ fn concepts_from(response: &str, exchanges: &[Exchange], known: &TermList) -> Re
         .rev()
         .map(|concept| (concept.slug.as_str(), settled_slug(concept, known)))
         .collect();
-    let slugs: Vec<Option<&str>> = described_slugs
-        .into_iter()
-        .map(|slug| slug.map(|slug| final_slugs[slug]))
+    let asked: Vec<(&Exchange, &str)> = exchanges
+        .iter()
+        .zip(described_slugs)
+        .filter_map(|(exchange, slug)| slug.map(|slug| (exchange, final_slugs[slug])))
         .collect();
 
     let mut concepts: Vec<DistilledConcept> = Vec::new();
@@ -48,15 +52,15 @@ fn concepts_from(response: &str, exchanges: &[Exchange], known: &TermList) -> Re
         if concepts.iter().any(|concept| concept.slug == slug) {
             continue;
         }
-        let sightings = sightings_of(slug, exchanges, &slugs);
+        let sightings = sightings_of(slug, &asked);
         concepts.push(DistilledConcept {
             slug: slug.to_string(),
             term: described.term.clone(),
             definition: described.definition.clone(),
             example: described.example.clone(),
-            difficulty: sightings.len(),
+            difficulty: sightings.len() as u32,
             sightings,
-            edges: asked_after_edges(slug, exchanges, &slugs),
+            edges: asked_after_edges(slug, &asked),
         });
     }
     Ok(concepts)
@@ -82,12 +86,11 @@ fn plain_spelling(term: &str) -> String {
         .join(" ")
 }
 
-fn sightings_of(slug: &str, exchanges: &[Exchange], slugs: &[Option<&str>]) -> Vec<Sighting> {
-    exchanges
+fn sightings_of(slug: &str, asked: &[(&Exchange, &str)]) -> Vec<DistilledSighting> {
+    asked
         .iter()
-        .zip(slugs)
-        .filter(|(_, exchange_slug)| **exchange_slug == Some(slug))
-        .map(|(exchange, _)| Sighting {
+        .filter(|(_, asked_slug)| *asked_slug == slug)
+        .map(|(exchange, _)| DistilledSighting {
             session_id: exchange.session_id.clone(),
             project: exchange.project.clone(),
             asked_at: exchange.asked_at.clone(),
@@ -95,20 +98,14 @@ fn sightings_of(slug: &str, exchanges: &[Exchange], slugs: &[Option<&str>]) -> V
         .collect()
 }
 
-fn asked_after_edges(slug: &str, exchanges: &[Exchange], slugs: &[Option<&str>]) -> Vec<Edge> {
-    let slug_at: HashMap<(&str, u32), &str> = exchanges
-        .iter()
-        .zip(slugs)
-        .filter_map(|(exchange, slug)| slug.map(|slug| ((exchange.session_id.as_str(), exchange.position), slug)))
-        .collect();
-    let mut edges: Vec<Edge> = Vec::new();
-    for (exchange, _) in exchanges.iter().zip(slugs).filter(|(_, s)| **s == Some(slug)) {
-        let previous = exchange
-            .position
-            .checked_sub(1)
-            .and_then(|position| slug_at.get(&(exchange.session_id.as_str(), position)));
-        if let Some(target) = previous.filter(|target| **target != slug) {
-            let edge = Edge {
+fn asked_after_edges(slug: &str, asked: &[(&Exchange, &str)]) -> Vec<DistilledEdge> {
+    let mut edges: Vec<DistilledEdge> = Vec::new();
+    for (exchange, _) in asked.iter().filter(|(_, asked_slug)| *asked_slug == slug) {
+        let previous = asked
+            .iter()
+            .find(|(it, _)| it.session_id == exchange.session_id && it.position + 1 == exchange.position);
+        if let Some((_, target)) = previous.filter(|(_, target)| *target != slug) {
+            let edge = DistilledEdge {
                 kind: EdgeKind::AskedAfter,
                 target: target.to_string(),
             };

@@ -28,20 +28,20 @@ fn digests(t: &TestDatabase) -> SqliteDigestRepository {
 }
 
 fn pick(t: &TestDatabase, day: Date) -> Vec<String> {
-    let entries = digests(t).list_or_pick(day).unwrap();
+    let entries = digests(t).list_or_pick(day, 5).unwrap();
     let positions: Vec<i64> = entries.iter().map(|it| it.position).collect();
     assert_eq!(positions, (1..=entries.len() as i64).collect::<Vec<_>>(), "{day}");
     entries.into_iter().map(|it| it.concept.slug).collect()
 }
 
 fn confirm_all(t: &TestDatabase, day: Date) {
-    for entry in digests(t).list_or_pick(day).unwrap() {
+    for entry in digests(t).list_or_pick(day, 5).unwrap() {
         digests(t).confirm(day, entry.position).unwrap();
     }
 }
 
 #[test]
-fn only_candidates_not_shown_before_are_picked_five_at_most_by_priority() {
+fn only_candidates_not_shown_before_are_picked_up_to_the_size_by_priority() {
     let cases: [(usize, &[usize]); 5] = [
         (0, &[0]),
         (1, &[1, 0]),
@@ -76,7 +76,7 @@ fn a_concept_counts_as_shown_once_its_own_message_is_confirmed() {
         .unwrap();
 
     let confirmed: Vec<bool> = digests(&t)
-        .list_or_pick(TODAY)
+        .list_or_pick(TODAY, 5)
         .unwrap()
         .into_iter()
         .map(|it| it.is_confirmed)

@@ -1,0 +1,10 @@
+flowchart LR
+  F[A feature] -->|OwnerMessage: about, html, buttons| C[OwnerChat]
+  C --> S[send: html and keyboard]
+  C --> R[redraw: edit, log a failure]
+  C --> A[answer or alert: end the tap]
+  C --> Y[say: plain text]
+  S --> T[TelegramApi, owner's chat only]
+  R --> T
+  A --> T
+  Y --> T

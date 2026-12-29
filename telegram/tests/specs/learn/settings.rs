@@ -1,5 +1,4 @@
-use split_telegram::learn::daily::daily_hour;
-use split_telegram::learn::owner::owner_id;
+use split_telegram::learn::settings::{daily_hour, owner_id};
 
 #[test]
 fn the_owner_setting_is_off_an_account_or_an_error() {

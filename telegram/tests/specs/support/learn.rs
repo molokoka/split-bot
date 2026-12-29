@@ -1,21 +1,19 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use learn_graph::{
-    ConceptRepository, ConceptStatus, DistilledConcept, DistilledDay, Mention, SqliteConceptRepository, import_day,
-};
+use learn_core::contracts::{DistilledConcept, DistilledDay, Mention};
+use learn_graph::{ConceptRepository, ConceptStatus, SqliteConceptRepository, import_day};
 use rusqlite::types::Value;
-use split_telegram::api::{TgCallbackQuery, TgChat, TgMessage, TgUpdate, TgUser};
+use split_telegram::api::{Refusal, TgCallbackQuery, TgChat, TgMessage, TgUpdate, TgUser};
 use split_telegram::commands::{DmFallbackCommand, DmStartCommand, HelpCommand};
-use split_telegram::learn::daily::DailyJobs;
-use split_telegram::learn::owner::OwnerRoutes;
-use split_telegram::learn::{Learn, digest, rank};
+use split_telegram::learn::{self, Learn};
 use split_telegram::poll::PollLoop;
 use split_telegram::router::{CallbackRouting, CommandHandler, CommandRouter, DmCommandHandler, DmRouting};
 use split_telegram::splitflow::SplitFlowCallbackHandler;
 
 use super::basics::at;
-use super::transcript::visible_buttons;
+use super::readable::{message_showing, readable_html};
+use super::transcript::{render_chat_as, visible_buttons};
 use super::world::{CHAT_ID, World};
 
 pub const OWNER_ID: i64 = 1;
@@ -57,6 +55,13 @@ pub fn group_chat() -> TgChat {
     }
 }
 
+pub fn refusal(code: impl Into<Option<i64>>, reason: &str) -> Refusal {
+    Refusal {
+        code: code.into(),
+        reason: Some(reason.into()),
+    }
+}
+
 fn user(actor: &str) -> TgUser {
     TgUser {
         id: match actor {
@@ -86,23 +91,12 @@ impl World {
             telegram_api: self.api.clone(),
             clock: Rc::new(move || time.get()),
             owner_id: OWNER_ID,
+            daily_hour: DAILY_HOUR,
         }
     }
 
     pub fn set_time(&self, instant: &str) {
         self.time.set(at(instant));
-    }
-
-    pub fn owner_routes(&self) -> OwnerRoutes {
-        let learn = self.learn();
-        OwnerRoutes::new(&learn)
-            .on_command("rank", rank::command(&learn))
-            .on_callback(digest::CALLBACK_PREFIX, digest::tap(&learn))
-    }
-
-    pub fn daily_jobs(&self) -> DailyJobs {
-        let learn = self.learn();
-        DailyJobs::new(&learn).every_day(digest::DIGEST_JOB, DAILY_HOUR, digest::job(&learn))
     }
 
     pub fn split_router(&self) -> CommandRouter {
@@ -136,8 +130,9 @@ impl World {
     }
 
     pub fn start_bot(&self) {
-        let router = self.split_router().with_owner_routes(self.owner_routes());
-        self.run_bot(PollLoop::new(self.api.clone(), router).with_daily_jobs(self.daily_jobs()));
+        let learn = learn::install(&self.learn());
+        let router = self.split_router().with_owner_routes(learn.routes);
+        self.run_bot(PollLoop::new(self.api.clone(), router).with_daily_jobs(learn.jobs));
     }
 
     pub fn run_bot(&self, bot: PollLoop) {
@@ -212,7 +207,26 @@ impl World {
         self.owner_taps_data(message_id, &data);
     }
 
-    pub fn import(&self, concepts: &[(&str, i64)]) {
+    pub fn owner_taps_on(&self, shown: &str, label: &str) {
+        let message_id = message_showing(&self.api.events.borrow(), shown, label)
+            .unwrap_or_else(|problem| panic!("{problem} Chat:\n{}", self.readable_chat()));
+        self.owner_taps(message_id, label);
+    }
+
+    pub fn readable_chat(&self) -> String {
+        render_chat_as(&self.api.events.borrow(), None, readable_html)
+    }
+
+    pub fn days_recorded(&self, job: &str) -> Vec<String> {
+        let mut statement = self
+            .db
+            .prepare("SELECT day FROM daily_run WHERE job = ? ORDER BY day")
+            .unwrap();
+        let days = statement.query_map([job], |r| r.get(0)).unwrap();
+        days.collect::<Result<_, _>>().unwrap()
+    }
+
+    pub fn import(&self, concepts: &[(&str, u32)]) {
         let day = self.time.get().date();
         import_day(
             &self.db,
@@ -246,7 +260,7 @@ impl World {
 
     pub fn import_many(&self, count: usize) {
         let slugs: Vec<String> = (1..=count).map(|it| format!("concept-{it:02}")).collect();
-        let concepts: Vec<(&str, i64)> = slugs.iter().map(|it| (it.as_str(), 1)).collect();
+        let concepts: Vec<(&str, u32)> = slugs.iter().map(|it| (it.as_str(), 1)).collect();
         self.import(&concepts);
     }
 

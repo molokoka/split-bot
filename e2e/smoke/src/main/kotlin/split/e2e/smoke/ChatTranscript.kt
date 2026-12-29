@@ -4,12 +4,15 @@ package split.e2e.smoke
 
 private const val CONTINUATION_INDENT = "     "
 
-fun renderChat(events: List<ChatEvent>): String {
+fun renderChat(
+    events: List<ChatEvent>,
+    showHtml: (String) -> List<String> = String::lines,
+): String {
     val latest = foldMessageStates(events)
     return events
         .mapNotNull { event ->
             when (event) {
-                is BotSent -> latest[event.messageId]?.let { renderBotMessage(event.messageId, it) }
+                is BotSent -> latest[event.messageId]?.let { renderBotMessage(event.messageId, it, showHtml) }
                 is UserSent -> renderUserSent(event)
                 is UserTapped -> "[${event.actor}] taps [${event.label}] on #${event.messageId}"
                 is BotAlerted -> renderAlert(event)
@@ -76,9 +79,10 @@ private fun renderAlert(event: BotAlerted): String =
 private fun renderBotMessage(
     messageId: Long,
     state: MessageState,
+    showHtml: (String) -> List<String>,
 ): String {
     val header = if (state.isForceReply) "#$messageId bot (force reply):" else "#$messageId bot:"
-    val bodyLines = state.richMessage?.let { renderRichMessage(it) } ?: state.text?.lines() ?: emptyList()
+    val bodyLines = state.richMessage?.let { renderRichMessage(it, showHtml) } ?: state.text?.lines() ?: emptyList()
     val lines =
         when {
             state.richMessage != null -> listOf(header) + bodyLines.map(::indented)
@@ -92,15 +96,18 @@ private fun renderBotMessage(
 
 private fun indented(line: String): String = if (line.isBlank()) "" else CONTINUATION_INDENT + line
 
-private fun renderRichMessage(richMessage: RichMessage): List<String> =
-    richMessage.html?.lines() ?: richMessage.blocks.flatMap { block ->
+private fun renderRichMessage(
+    richMessage: RichMessage,
+    showHtml: (String) -> List<String>,
+): List<String> =
+    richMessage.html?.let(showHtml) ?: richMessage.blocks.flatMap { block ->
         when (block) {
             is RichParagraph -> block.text.lines()
             is RichTable -> renderTable(block)
         }
     }
 
-private fun renderTable(table: RichTable): List<String> {
+internal fun renderTable(table: RichTable): List<String> {
     val rows = table.cells.map { row -> row.map { it.text.lines() } }
     val columnCount = rows.maxOfOrNull { it.size } ?: 0
     val widths =

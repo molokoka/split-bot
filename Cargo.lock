@@ -274,6 +274,7 @@ dependencies = [
 name = "learn-core"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "time",
 ]
 
@@ -282,10 +283,12 @@ name = "learn-distiller"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "learn-core",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror",
+ "time",
 ]
 
 [[package]]
@@ -310,6 +313,7 @@ name = "learn-miner"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "learn-core",
  "regex",
  "serde",
  "serde_json",
@@ -646,7 +650,9 @@ dependencies = [
  "anyhow",
  "indexmap",
  "learn-core",
+ "learn-distiller",
  "learn-graph",
+ "learn-miner",
  "regex",
  "rusqlite",
  "serde",

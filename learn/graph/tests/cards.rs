@@ -7,7 +7,7 @@ use time::macros::date;
 
 const TODAY: Date = date!(2026 - 12 - 28);
 
-fn without_card(t: &TestDatabase, kind: CardKind, limit: usize) -> Vec<String> {
+fn without_card(t: &TestDatabase, kind: CardKind, limit: u32) -> Vec<String> {
     cards(t)
         .kept_without_card(kind, limit)
         .unwrap()

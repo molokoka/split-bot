@@ -1,9 +1,10 @@
 mod common;
 
 use common::*;
+use learn_core::contracts::{EdgeKind, TermList};
 use learn_distiller::{LanguageModel, ModelError, distill};
 use learn_graph::{
-    ConceptRepository, EdgeDirection, EdgeKind, EdgeRepository, Neighbour, SightingKind, SightingRepository,
+    ConceptRepository, EdgeDirection, EdgeRepository, Neighbour, SightingKind, SightingRepository,
     SqliteConceptRepository, SqliteEdgeRepository, SqliteSightingRepository,
 };
 use learn_miner::mine;
@@ -39,7 +40,11 @@ fn described(slug: &str, term: &str) -> Value {
 fn each_crate_reads_what_the_one_before_it_wrote() {
     let t = test_database();
     import(&t, &day_file("2026-12-25", vec![a_concept("npm-ci")], vec![]));
-    let terms = json!({ "terms": SqliteConceptRepository::new(t.db.clone()).terms().unwrap() }).to_string();
+    let printed_terms = serde_json::to_string(&TermList {
+        terms: SqliteConceptRepository::new(t.db.clone()).terms().unwrap(),
+    })
+    .unwrap();
+    let known: TermList = serde_json::from_str(&printed_terms).unwrap();
     let projects = tempfile::tempdir().unwrap();
     std::fs::create_dir(projects.path().join("-split")).unwrap();
     std::fs::write(
@@ -53,10 +58,8 @@ fn each_crate_reads_what_the_one_before_it_wrote() {
     )
     .unwrap();
 
-    let term_list: learn_miner::TermList = serde_json::from_str(&terms).unwrap();
-    let mining = mine(projects.path(), date!(2026 - 12 - 26), &term_list.terms).unwrap();
+    let mining = mine(projects.path(), date!(2026 - 12 - 26), &known.terms).unwrap();
     let mined = serde_json::to_string(&mining.mined_day).unwrap();
-    let known: learn_distiller::TermList = serde_json::from_str(&terms).unwrap();
     let model = RecordedModel(json!({
         "concepts": [described("npm-clean-install", "npm ci"), described("lock-file", "lock file")],
         "exchanges": [{ "id": 0, "slug": "npm-clean-install" }, { "id": 1, "slug": "lock-file" }]

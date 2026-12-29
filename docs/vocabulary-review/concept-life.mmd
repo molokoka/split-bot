@@ -1,0 +1,7 @@
+stateDiagram-v2
+  [*] --> Candidate: imported
+  Candidate --> Skipped: tap Skip
+  Candidate --> Kept: tap Keep
+  Candidate --> Known: tap Know it
+  Kept --> InReview: card made next morning
+  InReview --> InReview: Again, Good, Easy

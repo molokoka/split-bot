@@ -64,6 +64,29 @@ class TelegramChatSpec :
             control.paths.last() shouldBe "GET /control/chats/1"
         }
 
+        "a tap finds the message by its heading, not by what else it mentions" {
+            val buttons = keyboard("Keep" to "keep")
+            val control =
+                FakeControl(
+                    timeline =
+                        listOf(
+                            BotSent(1, richMessage = RichMessage(html = "<h3>lock file</h3>"), keyboard = buttons),
+                            BotSent(
+                                2,
+                                richMessage = RichMessage(html = "<h3>npm ci</h3>\n<p>Installs the lock file.</p>"),
+                                keyboard = buttons,
+                            ),
+                        ),
+                )
+            val chat = chatOver(control)
+
+            chat.tap("alice", "Keep", onMessageShowing = "lock file")
+
+            control.posted shouldBe listOf(PostCallbackQuery(group, ALICE.user, 1, "keep"))
+            val failure = shouldThrow<AssertionError> { chat.tap("alice", "Keep", onMessageShowing = "zod") }
+            failure.message shouldContain "zod"
+        }
+
         "a group chat stays the default" {
             val control = FakeControl()
 

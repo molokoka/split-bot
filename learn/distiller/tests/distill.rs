@@ -1,9 +1,9 @@
 use std::cell::RefCell;
 
-use learn_distiller::{
-    DistillError, EdgeKind, Exchange, LanguageModel, Mention, MinedDay, ModelError, Term, TermList, distill,
-};
+use learn_core::contracts::{DistilledDay, EdgeKind, Exchange, Mention, MinedDay, Term, TermList};
+use learn_distiller::{DistillError, LanguageModel, ModelError, distill};
 use serde_json::{Value, json};
+use time::macros::date;
 
 struct RecordedModel {
     response: String,
@@ -47,7 +47,7 @@ fn asked(session_id: &str, position: u32, question: &str) -> Exchange {
 
 fn mined(exchanges: Vec<Exchange>) -> MinedDay {
     MinedDay {
-        day: "2026-12-26".into(),
+        day: date!(2026 - 12 - 26),
         exchanges,
         mentions: vec![],
     }
@@ -83,7 +83,7 @@ fn response(concepts: Vec<Value>, slugs: &[Option<&str>]) -> Value {
     json!({ "concepts": concepts, "exchanges": exchanges })
 }
 
-fn edges_of<'a>(day: &'a learn_distiller::DistilledDay, slug: &str) -> Vec<(EdgeKind, &'a str)> {
+fn edges_of<'a>(day: &'a DistilledDay, slug: &str) -> Vec<(EdgeKind, &'a str)> {
     let concept = day.concepts.iter().find(|c| c.slug == slug).unwrap();
     concept.edges.iter().map(|e| (e.kind, e.target.as_str())).collect()
 }
@@ -311,7 +311,7 @@ fn a_day_without_questions_keeps_its_mentions_and_does_not_call_the_model() {
 
     let distilled = distill(&day, &TermList::default(), &UnreachableModel).unwrap();
 
-    assert_eq!(distilled.day, "2026-12-26");
+    assert_eq!(distilled.day, day.day);
     assert!(distilled.concepts.is_empty());
     assert_eq!(distilled.mentions, day.mentions);
 }

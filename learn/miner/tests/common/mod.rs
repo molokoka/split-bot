@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use learn_miner::{Exchange, Mining, Term, mine};
+use learn_core::contracts::{Exchange, Term};
+use learn_miner::{Mining, mine};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use time::macros::date;
@@ -74,7 +75,7 @@ impl Transcripts {
         self.exchanges().into_iter().map(|exchange| exchange.question).collect()
     }
 
-    pub fn mentions(&self, terms: &[(&str, &str)]) -> Vec<(String, String, usize)> {
+    pub fn mentions(&self, terms: &[(&str, &str)]) -> Vec<(String, String, u32)> {
         self.mine_with(terms)
             .mined_day
             .mentions

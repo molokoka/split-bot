@@ -2,28 +2,10 @@ use learn_graph::{DailyRunRepository, SqliteDailyRunRepository};
 use time::{Date, Duration, OffsetDateTime, UtcOffset};
 
 use super::{Clock, Learn};
+use crate::BotResult;
 use crate::error::caught;
-use crate::text::kt_is_blank;
-use crate::{BotError, BotResult};
 
-const DAILY_HOUR_VARIABLE: &str = "LEARN_DAILY_HOUR";
-const DEFAULT_DAILY_HOUR: u8 = 7;
 const WAIT_AFTER_FAILURE: Duration = Duration::minutes(10);
-
-pub fn daily_hour(getenv: impl Fn(&str) -> Option<String>) -> BotResult<u8> {
-    let Some(value) = getenv(DAILY_HOUR_VARIABLE).filter(|it| !kt_is_blank(it)) else {
-        return Ok(DEFAULT_DAILY_HOUR);
-    };
-    value
-        .parse()
-        .ok()
-        .filter(|hour| value.bytes().all(|it| it.is_ascii_digit()) && *hour < 24)
-        .ok_or_else(|| {
-            BotError::Invalid(format!(
-                "{DAILY_HOUR_VARIABLE} must be an hour from 0 to 23, not {value:?}"
-            ))
-        })
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JobOutcome {

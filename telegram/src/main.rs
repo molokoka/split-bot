@@ -19,9 +19,8 @@ use split_telegram::commands::{
 };
 use split_telegram::http_api::HttpTelegramApi;
 use split_telegram::identity::IdentityResolver;
-use split_telegram::learn::daily::{DailyJobs, daily_hour};
-use split_telegram::learn::owner::{OwnerRoutes, owner_id};
-use split_telegram::learn::{Learn, digest, rank, review};
+use split_telegram::learn::settings::{daily_hour, owner_id};
+use split_telegram::learn::{self, Learn};
 use split_telegram::poll::{PollLoop, PollOutcome, Shutdown, telegram_api_base_url};
 use split_telegram::router::{
     CallbackContext, CallbackHandler, CallbackRouting, CommandContext, CommandHandler, CommandRouter, DmCommandContext,
@@ -334,7 +333,7 @@ fn main() -> anyhow::Result<()> {
     .into_iter()
     .collect();
 
-    let mut router = CommandRouter::new(identity_resolver.clone(), handlers)
+    let router = CommandRouter::new(identity_resolver.clone(), handlers)
         .with_callbacks(CallbackRouting {
             flow_handler: Some(on_callback(
                 Rc::new(split_flow_callback_handler),
@@ -351,29 +350,20 @@ fn main() -> anyhow::Result<()> {
             )),
         })
         .with_group_join_handler(on_join(start_command.clone(), StartCommand::welcome_new_group));
-    let learn = owner_id.map(|owner_id| Learn {
-        db: db.clone(),
-        telegram_api: telegram_api.clone(),
-        clock: Rc::new(OffsetDateTime::now_utc),
-        owner_id,
-    });
-    if let Some(learn) = &learn {
-        router = router.with_owner_routes(
-            OwnerRoutes::new(learn)
-                .on_command("rank", rank::command(learn))
-                .on_command("review", review::command(learn))
-                .on_callback(digest::CALLBACK_PREFIX, digest::tap(learn))
-                .on_callback(review::CALLBACK_PREFIX, review::tap(learn)),
-        );
+    let mut poll_loop = match owner_id {
+        None => PollLoop::new(telegram_api.clone(), router),
+        Some(owner_id) => {
+            let learn = learn::install(&Learn {
+                db: db.clone(),
+                telegram_api: telegram_api.clone(),
+                clock: Rc::new(OffsetDateTime::now_utc),
+                owner_id,
+                daily_hour,
+            });
+            PollLoop::new(telegram_api.clone(), router.with_owner_routes(learn.routes)).with_daily_jobs(learn.jobs)
+        }
     }
-    let mut poll_loop = PollLoop::new(telegram_api.clone(), router).with_shutdown(shutdown);
-    if let Some(learn) = &learn {
-        poll_loop = poll_loop.with_daily_jobs(
-            DailyJobs::new(learn)
-                .every_day(digest::DIGEST_JOB, daily_hour, digest::job(learn))
-                .every_day(review::CARDS_JOB, daily_hour, review::job(learn)),
-        );
-    }
+    .with_shutdown(shutdown);
 
     // The e2e overlay relies on the process exiting when Telegram can't be reached at startup.
     telegram_api

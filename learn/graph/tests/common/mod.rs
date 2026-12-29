@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use learn_core::schedule::{Placement, Step};
 use learn_graph::{
-    Card, CardKind, CardRepository, ConceptRepository, ConceptStatus, DistilledDay, NewCard, SqliteCardRepository,
-    SqliteConceptRepository, import_day,
+    Card, CardKind, CardRepository, ConceptRepository, ConceptStatus, NewCard, SqliteCardRepository,
+    SqliteConceptRepository, import_day, read_distilled_day,
 };
 use rusqlite::Connection;
 use rusqlite::types::Value;
@@ -59,7 +59,7 @@ pub fn mention(slug: &str, session: &str, project: &str, count: i64) -> serde_js
 }
 
 pub fn import(t: &TestDatabase, file: &str) {
-    import_day(&t.db, &DistilledDay::from_json(file).unwrap()).unwrap();
+    import_day(&t.db, &read_distilled_day(file).unwrap()).unwrap();
 }
 
 pub fn add_card(t: &TestDatabase, slug: &str, step: i64) {

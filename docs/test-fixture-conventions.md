@@ -34,6 +34,16 @@ message shows its latest text where it was first sent, a deleted one is gone, ke
 `[labels]`. A split-flow test asserts on `w.chat()` (or `w.chat_tail(n)` for its own slice), so it
 reads as a transcript. Stored fields are checked only where the chat can't show them.
 
+## Raw HTML in low-level specs, the readable chat in stories
+
+The vocabulary bot sends HTML. `w.chat()` shows its source, for specs that pin the exact message.
+`w.readable_chat()` shows what the owner sees: `# ` before a heading, `(hidden: ...)` for a spoiler, a
+table as aligned columns. It panics on a tag it doesn't know. Journeys and smoke specs use it, and tap
+a message by its heading: `w.owner_taps_on("lock file", "Keep")`.
+
+`World` starts the vocabulary features with `learn::install`, the same call `main.rs` makes, so a
+spec never lists commands, buttons or jobs itself.
+
 ## Building a cast: `personas()`
 
 ```rust

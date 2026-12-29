@@ -49,6 +49,8 @@ pub fn bot_sent(message_id: i64, text: &str) -> ChatEvent {
     }
 }
 
+pub type ShowHtml = fn(&str) -> Vec<String>;
+
 const CONTINUATION_INDENT: &str = "     ";
 
 struct MessageState {
@@ -108,13 +110,17 @@ fn fold_message_states(events: &[ChatEvent]) -> BTreeMap<i64, MessageState> {
 
 // tail keeps only the last n entries; one entry is one message or one thing a person did.
 pub fn render_chat(events: &[ChatEvent], tail: Option<usize>) -> String {
+    render_chat_as(events, tail, html_source)
+}
+
+pub fn render_chat_as(events: &[ChatEvent], tail: Option<usize>, show_html: ShowHtml) -> String {
     let latest = fold_message_states(events);
     let entries: Vec<String> = events
         .iter()
         .filter_map(|event| match event {
-            ChatEvent::BotSent { message_id, .. } => {
-                latest.get(message_id).map(|it| render_bot_message(*message_id, it))
-            }
+            ChatEvent::BotSent { message_id, .. } => latest
+                .get(message_id)
+                .map(|it| render_bot_message(*message_id, it, show_html)),
             ChatEvent::UserSent {
                 actor,
                 text,
@@ -148,7 +154,7 @@ fn indented(line: &str) -> String {
     }
 }
 
-fn render_bot_message(message_id: i64, state: &MessageState) -> String {
+fn render_bot_message(message_id: i64, state: &MessageState, show_html: ShowHtml) -> String {
     let header = if state.is_force_reply {
         format!("#{message_id} bot (force reply):")
     } else {
@@ -157,7 +163,7 @@ fn render_bot_message(message_id: i64, state: &MessageState) -> String {
     let mut lines = Vec::new();
     if let Some(rich) = &state.rich_message {
         lines.push(header);
-        lines.extend(render_rich_message(rich).iter().map(|it| indented(it)));
+        lines.extend(render_rich_message(rich, show_html).iter().map(|it| indented(it)));
     } else {
         let body: Vec<&str> = state.text.as_deref().map(kt_lines).unwrap_or_default();
         match body.split_first() {
@@ -177,10 +183,14 @@ fn render_bot_message(message_id: i64, state: &MessageState) -> String {
     lines.join("\n")
 }
 
-fn render_rich_message(rich: &InputRichMessage) -> Vec<String> {
+fn html_source(html: &str) -> Vec<String> {
+    kt_lines(html).into_iter().map(str::to_string).collect()
+}
+
+fn render_rich_message(rich: &InputRichMessage, show_html: ShowHtml) -> Vec<String> {
     let lines = |text| kt_lines(text).into_iter().map(str::to_string).collect();
     match rich {
-        InputRichMessage::Html(html) => lines(html),
+        InputRichMessage::Html(html) => show_html(html),
         InputRichMessage::Blocks(blocks) => blocks
             .iter()
             .flat_map(|block| match block {
@@ -192,7 +202,7 @@ fn render_rich_message(rich: &InputRichMessage) -> Vec<String> {
 }
 
 // Every column is as wide as its widest cell line; a multiline cell spreads over its row's lines.
-fn render_table(table: &RichBlockTable) -> Vec<String> {
+pub fn render_table(table: &RichBlockTable) -> Vec<String> {
     let rows: Vec<Vec<Vec<&str>>> = table
         .cells
         .iter()
@@ -236,6 +246,16 @@ pub fn button_label_on(events: &[ChatEvent], message_id: i64, callback_data: &st
         .flatten()
         .find(|it| it.callback_data.as_deref() == Some(callback_data))
         .map(|it| it.text.clone())
+}
+
+pub fn html_messages(events: &[ChatEvent]) -> Vec<(i64, String)> {
+    fold_message_states(events)
+        .into_iter()
+        .filter_map(|(message_id, state)| match state.rich_message {
+            Some(InputRichMessage::Html(html)) => Some((message_id, html)),
+            _ => None,
+        })
+        .collect()
 }
 
 // Message id to callback data, oldest first; more than one means two open flows show the label.

@@ -1,6 +1,5 @@
 use std::rc::Rc;
 
-use learn_core::html::{self, render_card, render_reviewed_card};
 use learn_core::schedule::{self, Grade, new_cards_allowed, place_new_card};
 use learn_graph::{
     Card, CardKind, CardRepository, Concept, ConceptStatus, NewCard, Review, ReviewRepository, SqliteCardRepository,
@@ -8,21 +7,21 @@ use learn_graph::{
 };
 use time::{Date, OffsetDateTime, UtcOffset};
 
-use super::daily::{DailyJob, JobOutcome};
-use super::owner::{OwnerCommand, OwnerCommandHandler, OwnerTap, OwnerTapHandler, callback_data};
-use super::{Clock, Learn, shortened};
+use super::chat::{OwnerChat, OwnerMessage};
+use super::daily::JobOutcome;
+use super::owner::{OwnerTap, callback_data};
+use super::view::{grade_label, render_card, render_reviewed_card};
+use super::{Clock, Installed, Learn};
 use crate::BotResult;
-use crate::api::{ApiError, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, TelegramApi};
+use crate::api::InlineKeyboardButton;
 use crate::text::kt_is_blank;
 
-pub const CARDS_JOB: &str = "cards";
-pub const CALLBACK_PREFIX: &str = "card";
+const JOB: &str = "cards";
+const CALLBACK_PREFIX: &str = "card";
 
 const NOTHING_DUE: &str = "Nothing to review today.";
 const CARD_GONE: &str = "This card no longer exists.";
 const NOT_KEPT: &str = "You no longer keep this concept.";
-
-const GRADES: [(Grade, &str); 3] = [(Grade::Again, "Again"), (Grade::Good, "Good"), (Grade::Easy, "Easy")];
 
 struct CardTap {
     card: i64,
@@ -44,27 +43,25 @@ enum Graded {
     Refused(Card),
 }
 
-pub fn job(learn: &Learn) -> DailyJob {
-    let cards = CardReview::new(learn);
-    Box::new(move |today| cards.send(today))
-}
-
-pub fn command(learn: &Learn) -> OwnerCommandHandler {
-    let cards = CardReview::new(learn);
-    Box::new(move |command| cards.review(command))
-}
-
-pub fn tap(learn: &Learn) -> OwnerTapHandler {
-    let cards = CardReview::new(learn);
-    Box::new(move |tap| cards.grade(tap))
+pub fn install(learn: &Learn, installed: Installed) -> Installed {
+    let cards = Rc::new(CardReview::new(learn));
+    let (asked, tapped) = (cards.clone(), cards.clone());
+    Installed {
+        routes: installed
+            .routes
+            .on_command("review", Box::new(move |_| asked.review()))
+            .on_callback(CALLBACK_PREFIX, Box::new(move |tap| tapped.grade(tap))),
+        jobs: installed
+            .jobs
+            .every_day(JOB, learn.daily_hour, Box::new(move |today| cards.send(today))),
+    }
 }
 
 struct CardReview {
     card_repository: SqliteCardRepository,
     review_repository: SqliteReviewRepository,
-    telegram_api: Rc<dyn TelegramApi>,
+    chat: OwnerChat,
     clock: Clock,
-    owner_id: i64,
 }
 
 impl CardReview {
@@ -72,9 +69,8 @@ impl CardReview {
         Self {
             card_repository: SqliteCardRepository::new(learn.db.clone()),
             review_repository: SqliteReviewRepository::new(learn.db.clone()),
-            telegram_api: learn.telegram_api.clone(),
+            chat: OwnerChat::new(learn),
             clock: learn.clock.clone(),
-            owner_id: learn.owner_id,
         }
     }
 
@@ -84,18 +80,17 @@ impl CardReview {
 
     fn send(&self, today: Date) -> BotResult<JobOutcome> {
         self.make_new_cards(today)?;
-        let due = self.card_repository.due(today)?;
-        self.send_cards(self.owner_id, &due, today);
+        self.send_cards(&self.card_repository.due(today)?, today);
         Ok(JobOutcome::Done)
     }
 
-    fn review(&self, command: &OwnerCommand) -> BotResult<()> {
+    fn review(&self) -> BotResult<()> {
         let today = self.utc_now().date();
         let due = self.card_repository.due(today)?;
         if due.is_empty() {
-            self.telegram_api.send_message(command.chat_id, NOTHING_DUE, None)?;
+            return self.chat.say(NOTHING_DUE);
         }
-        self.send_cards(command.chat_id, &due, today);
+        self.send_cards(&due, today);
         Ok(())
     }
 
@@ -110,40 +105,22 @@ impl CardReview {
         Ok(())
     }
 
-    fn send_cards(&self, chat_id: i64, due: &[Card], today: Date) {
-        for card in due {
-            let (message, keyboard) = drawn(card, None, today);
-            match self
-                .telegram_api
-                .send_rich_message(chat_id, &message, keyboard.as_ref())
-            {
-                Ok(_) => {}
-                Err(ApiError::Refused(refusal)) if refusal.is_about_the_message() => {
-                    eprintln!("Telegram rejected card {} of {}: {refusal}", card.id, card.concept);
-                }
-                Err(error) => {
-                    eprintln!(
-                        "Error sending card {} of {}, sending no more: {error}",
-                        card.id, card.concept
-                    );
-                    return;
-                }
-            }
-        }
+    fn send_cards(&self, due: &[Card], today: Date) {
+        let _already_logged = self.chat.send_each(due, |card| message(card, None, today), |_| Ok(()));
     }
 
     fn grade(&self, tap: &OwnerTap) -> BotResult<()> {
         let now = self.utc_now();
         match self.store_grade(&tap.data, now)? {
-            None => self.answer(tap, Some(CARD_GONE)),
+            None => self.chat.alert(tap, CARD_GONE),
             Some(Graded::Stored(card)) => {
                 self.redraw(tap, &card, now.date())?;
-                self.answer(tap, None)
+                self.chat.answer(tap)
             }
             Some(Graded::Refused(card)) => {
-                let answered = self.answer(tap, Some(&refusal(&card)));
+                let alerted = self.chat.alert(tap, &refusal(&card));
                 self.redraw(tap, &card, now.date())?;
-                answered
+                alerted
             }
         }
     }
@@ -168,19 +145,7 @@ impl CardReview {
 
     fn redraw(&self, tap: &OwnerTap, card: &Card, today: Date) -> BotResult<()> {
         let latest = self.review_repository.latest(card.id)?;
-        let (message, keyboard) = drawn(card, latest.as_ref(), today);
-        if let Err(error) =
-            self.telegram_api
-                .edit_rich_message(tap.chat_id, tap.message_id, &message, keyboard.as_ref())
-        {
-            eprintln!("Error redrawing card {} of {}: {error}", card.id, card.concept);
-        }
-        Ok(())
-    }
-
-    fn answer(&self, tap: &OwnerTap, alert: Option<&str>) -> BotResult<()> {
-        self.telegram_api
-            .answer_callback_query(&tap.callback_query_id, alert, alert.is_some())?;
+        self.chat.redraw(tap, &message(card, latest.as_ref(), today));
         Ok(())
     }
 }
@@ -208,37 +173,27 @@ fn refusal(card: &Card) -> String {
     }
 }
 
-fn drawn(card: &Card, latest: Option<&Review>, today: Date) -> (InputRichMessage, Option<InlineKeyboardMarkup>) {
-    let text = html::Card {
-        front: card.front.clone(),
-        back: shortened_answer(&card.back),
+fn message(card: &Card, latest: Option<&Review>, today: Date) -> OwnerMessage {
+    let is_open = card.concept_status == ConceptStatus::Kept && card.placement.due_day <= today;
+    let html = match latest {
+        Some(review) if !is_open => render_reviewed_card(card, review.grade),
+        _ => render_card(card),
     };
-    let next_day = card.placement.due_day;
-    if card.concept_status == ConceptStatus::Kept && next_day <= today {
-        return (InputRichMessage::html(render_card(&text)), Some(keyboard(card.id)));
-    }
-    let shown = match latest {
-        Some(review) => render_reviewed_card(&text, review.grade, next_day),
-        None => render_card(&text),
-    };
-    (InputRichMessage::html(shown), None)
-}
-
-fn shortened_answer(back: &str) -> String {
-    match back.split_once('\n') {
-        Some((definition, example)) => format!("{}\n{}", shortened(definition), shortened(example)),
-        None => shortened(back),
+    OwnerMessage {
+        about: format!("card {} of {}", card.id, card.concept),
+        html,
+        buttons: if is_open { grade_buttons(card.id) } else { Vec::new() },
     }
 }
 
-fn keyboard(card: i64) -> InlineKeyboardMarkup {
-    let button = |(grade, label): (Grade, &str)| {
-        InlineKeyboardButton::callback(
-            label,
-            callback_data(CALLBACK_PREFIX, &format!("{card}:{}", grade.name())),
-        )
-    };
-    InlineKeyboardMarkup {
-        inline_keyboard: vec![GRADES.map(button).to_vec()],
-    }
+fn grade_buttons(card: i64) -> Vec<InlineKeyboardButton> {
+    Grade::ALL
+        .iter()
+        .map(|grade| {
+            InlineKeyboardButton::callback(
+                grade_label(*grade),
+                callback_data(CALLBACK_PREFIX, &format!("{card}:{}", grade.name())),
+            )
+        })
+        .collect()
 }
